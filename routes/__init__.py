@@ -1,1 +1,1 @@
-print("Hii bub")
+print("kocak kontrol cicak")
