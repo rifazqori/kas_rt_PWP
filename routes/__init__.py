@@ -1,1 +1,0 @@
-print("kocak kontrol cicak")
