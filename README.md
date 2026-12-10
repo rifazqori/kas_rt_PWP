@@ -14,7 +14,7 @@ Laporan bulanan dan cetak
 Lihat tagihan dan status iuran sendiri
 Konfirmasi pembayaran + upload bukti (bayar langsung ke bendahara)
 Riwayat pembayaran (menunggu / diterima / ditolak)
-
+ 
 *Admin / Bendahara (login)
 Dashboard: saldo, tunggakan, pembayaran menunggu verifikasi
 CRUD warga, akun warga, jenis iuran, iuran, dan transaksi kas
