@@ -1,3 +1,4 @@
+
 from datetime import date, datetime
 
 from flask_login import UserMixin
@@ -124,3 +125,4 @@ class Pengaturan(db.Model):
     nama_bank = db.Column(db.String(50))
     no_rekening = db.Column(db.String(50))
     catatan_pembayaran = db.Column(db.Text)
+
