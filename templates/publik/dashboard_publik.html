@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Transparansi Kas Publik — {{ info_rt.nama_rt }}{% endblock %}
+
+{% block body %}
+<header class="public-navbar no-print">
+    <div class="public-navbar-inner">
+        <a href="{{ url_for('publik.dashboard_publik') }}" class="public-brand">
+            <div class="brand-icon">RT</div>
+            <div>
+                <strong>Kas RT Digital</strong>
+                <span>{{ info_rt.nama_rt }} &middot; {{ info_rt.wilayah }}</span>
+            </div>
+        </a>
+
+        <div class="topbar-actions">
+            <nav class="role-switcher" aria-label="Pilih Dashboard">
+            </nav>
+            <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Cetak Laporan</button>
+            <a href="{{ url_for('publik.dashboard_warga') }}" class="btn btn-primary btn-sm">Masuk Warga</a>
+        </div>
+    </div>
+</header>
+
+<section class="public-hero">
+    <div class="public-hero-inner">
+        <div>
+            <div class="hero-eyebrow">&#128275; Akses Publik &middot; Tanpa Login</div>
+            <h1>Transparansi Keuangan {{ info_rt.nama_rt }}</h1>
+            <p>Laporan kas terbuka untuk seluruh warga {{ info_rt.wilayah }}. Periode berjalan: <strong>{{ info_rt.periode }}</strong>.</p>
+        </div>
+        <div class="no-print">
+            <span class="badge" style="background: rgba(255,255,255,0.2); color: #fff; padding: 8px 14px; font-size: 0.82rem;">
+                Diperbarui: {{ info_rt.terakhir_update }}
+            </span>
+        </div>
+    </div>
+</section>
+
+<main class="public-container">
+    <!-- Ringkasan Kas -->
+    <section class="stats-grid">
+        <article class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Saldo Kas Saat Ini</span>
+                <div class="stat-icon green">Rp</div>
+            </div>
+            <div class="stat-value">Rp {{ "{:,.0f}".format(ringkasan.saldo).replace(",", ".") }}</div>
+            <div class="stat-sub">Akumulasi kas aktif di bendahara</div>
+        </article>
+
+        <article class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Pemasukan ({{ info_rt.periode }})</span>
+                <div class="stat-icon blue">&darr;</div>
+            </div>
+            <div class="stat-value text-success">Rp {{ "{:,.0f}".format(ringkasan.total_pemasukan).replace(",", ".") }}</div>
+            <div class="stat-sub">Dari iuran warga &amp; pemasukan lain</div>
+        </article>
+
+        <article class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Pengeluaran ({{ info_rt.periode }})</span>
+                <div class="stat-icon red">&uarr;</div>
+            </div>
+            <div class="stat-value text-danger">Rp {{ "{:,.0f}".format(ringkasan.total_pengeluaran).replace(",", ".") }}</div>
+            <div class="stat-sub">Operasional, keamanan &amp; kebersihan</div>
+        </article>
+
+        <article class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Partisipasi Iuran</span>
+                <div class="stat-icon amber">%</div>
+            </div>
+            <div class="stat-value">{{ ringkasan.persen_lunas }}%</div>
+            <div class="stat-sub">{{ ringkasan.warga_lunas }} dari {{ ringkasan.total_warga }} KK sudah lunas</div>
+        </article>
+    </section>
+
+    <!-- Grafik & Ringkasan Jenis Iuran -->
+    <section class="content-grid">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Arus Kas 6 Bulan Terakhir</h2>
+                    <p>Perbandingan total pemasukan dan pengeluaran kas RT per bulan</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-legend">
+                    <span><i class="legend-dot in"></i>Pemasukan</span>
+                    <span><i class="legend-dot out"></i>Pengeluaran</span>
+                </div>
+                <div class="bar-chart">
+                    {% for item in arus_kas_bulanan %}
+                    <div class="bar-col" title="{{ item.bulan }}: Masuk Rp {{ '{:,.0f}'.format(item.masuk).replace(',', '.') }} | Keluar Rp {{ '{:,.0f}'.format(item.keluar).replace(',', '.') }}">
+                        <div class="bar-pair">
+                            <div class="bar in" style="height: {{ item.tinggi_masuk }}%;"></div>
+                            <div class="bar out" style="height: {{ item.tinggi_keluar }}%;"></div>
+                        </div>
+                        <span class="bar-label">{{ item.bulan }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Realisasi Jenis Iuran</h2>
+                    <p>Periode {{ info_rt.periode }}</p>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="info-list">
+                    {% for iuran in ringkasan_iuran %}
+                    <div class="info-item">
+                        <div class="info-item-row">
+                            <strong>{{ iuran.nama }}</strong>
+                            <span class="text-muted">{{ iuran.persen }}%</span>
+                        </div>
+                        <div class="progress">
+                            <div class="progress-fill" style="width: {{ iuran.persen }}%;"></div>
+                        </div>
+                        <div class="info-item-row text-muted" style="font-size: 0.76rem;">
+                            <span>Terkumpul: Rp {{ "{:,.0f}".format(iuran.terkumpul).replace(",", ".") }}</span>
+                            <span>Target: Rp {{ "{:,.0f}".format(iuran.target).replace(",", ".") }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tabel Transaksi Terbaru -->
+    <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>Transaksi Kas Terbaru</h2>
+                <p>Catatan pemasukan dan pengeluaran yang telah diverifikasi bendahara</p>
+            </div>
+            <div class="filter-bar no-print">
+                <button type="button" class="filter-btn active" data-filter="all">Semua</button>
+                <button type="button" class="filter-btn" data-filter="pemasukan">Pemasukan</button>
+                <button type="button" class="filter-btn" data-filter="pengeluaran">Pengeluaran</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Tanggal</th>
+                        <th>Keterangan</th>
+                        <th>Kategori</th>
+                        <th>Jenis</th>
+                        <th class="num">Nominal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for trx in transaksi_terbaru %}
+                    <tr data-category="{{ trx.jenis }}">
+                        <td>{{ trx.tanggal }}</td>
+                        <td><strong>{{ trx.keterangan }}</strong></td>
+                        <td><span class="badge badge-neutral">{{ trx.kategori }}</span></td>
+                        <td>
+                            {% if trx.jenis == 'pemasukan' %}
+                            <span class="badge badge-success">Pemasukan</span>
+                            {% else %}
+                            <span class="badge badge-danger">Pengeluaran</span>
+                            {% endif %}
+                        </td>
+                        <td class="num {% if trx.jenis == 'pemasukan' %}text-success{% else %}text-danger{% endif %}" style="font-weight: 700;">
+                            {% if trx.jenis == 'pemasukan' %}+{% else %}-{% endif %}
+                            Rp {{ "{:,.0f}".format(trx.nominal).replace(",", ".") }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<footer class="public-footer no-print">
+    &copy; {{ info_rt.tahun }} Kas RT Digital &mdash; {{ info_rt.nama_rt }}, {{ info_rt.wilayah }}. Halaman ini dapat diakses publik tanpa login.
+</footer>
+{% endblock %}

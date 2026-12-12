@@ -1,0 +1,294 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard Admin / Bendahara — {{ info_rt.nama_rt }}{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <!-- Sidebar Admin / Bendahara -->
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">RT</div>
+            <div class="brand-text">
+                <strong>Kas RT Digital</strong>
+                <span>Admin &amp; Bendahara</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+            <div class="nav-section-label">Utama</div>
+            <a href="{{ url_for('publik.dashboard_admin') }}" class="nav-link active">
+                <span>&#128202;</span> Dashboard
+            </a>
+            <a href="#verifikasi" class="nav-link">
+                <span>&#9989;</span> Verifikasi Bayar
+                {% if ringkasan.menunggu_verifikasi > 0 %}
+                <span class="nav-badge">{{ ringkasan.menunggu_verifikasi }}</span>
+                {% endif %}
+            </a>
+
+            <div class="nav-section-label">Master Data</div>
+            <a href="#tunggakan" class="nav-link">
+                <span>&#128101;</span> Data Warga &amp; Akun
+            </a>
+            <a href="#ringkasan-iuran" class="nav-link">
+                <span>&#128179;</span> Jenis Iuran
+            </a>
+
+            <div class="nav-section-label">Keuangan</div>
+            <a href="#transaksi-kas" class="nav-link">
+                <span>&#128181;</span> Transaksi Kas
+            </a>
+            <a href="{{ url_for('publik.dashboard_publik') }}" class="nav-link">
+                <span>&#127760;</span> Laporan Publik
+            </a>
+
+            <div class="nav-section-label">Sistem</div>
+            <a href="#aksi-cepat" class="nav-link">
+                <span>&#9881;</span> Pengaturan RT
+            </a>
+            <a href="{{ url_for('publik.dashboard_publik') }}" class="nav-link">
+                <span>&#128682;</span> Keluar
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-chip">
+                <div class="user-avatar">{{ admin.inisial }}</div>
+                <div class="user-meta">
+                    <strong>{{ admin.nama }}</strong>
+                    <span>{{ admin.jabatan }}</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button id="menuToggle" class="menu-toggle" type="button" aria-label="Buka menu">&#9776;</button>
+                <div class="topbar-title">
+                    <h1>Dashboard Admin / Bendahara</h1>
+                    <p>{{ info_rt.nama_rt }} &middot; Periode {{ info_rt.periode }}</p>
+                </div>
+            </div>
+
+            <div class="topbar-actions">
+                <nav class="role-switcher" aria-label="Pilih Dashboard">
+                    <a href="{{ url_for('publik.dashboard_publik') }}">Publik</a>
+                    <a href="{{ url_for('publik.dashboard_warga') }}">Warga</a>
+                    <a href="{{ url_for('publik.dashboard_admin') }}" class="active">Admin</a>
+                </nav>
+                <button type="button" class="btn btn-primary btn-sm" onclick="alert('Form tambah transaksi kas (hubungkan ke modul keuangan).')">
+                    + Catat Transaksi
+                </button>
+            </div>
+        </header>
+
+        <main class="page-body">
+            <!-- KPI Admin -->
+            <section class="stats-grid">
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Saldo Kas RT</span>
+                        <div class="stat-icon green">Rp</div>
+                    </div>
+                    <div class="stat-value">Rp {{ "{:,.0f}".format(ringkasan.saldo).replace(",", ".") }}</div>
+                    <div class="stat-sub">Masuk: Rp {{ "{:,.0f}".format(ringkasan.pemasukan_bulan_ini).replace(",", ".") }} &middot; Keluar: Rp {{ "{:,.0f}".format(ringkasan.pengeluaran_bulan_ini).replace(",", ".") }}</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Menunggu Verifikasi</span>
+                        <div class="stat-icon amber">&#8987;</div>
+                    </div>
+                    <div class="stat-value text-warning">{{ ringkasan.menunggu_verifikasi }} Pembayaran</div>
+                    <div class="stat-sub">Perlu dicek &amp; disetujui bendahara</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Total Tunggakan Warga</span>
+                        <div class="stat-icon red">!</div>
+                    </div>
+                    <div class="stat-value text-danger">Rp {{ "{:,.0f}".format(ringkasan.total_tunggakan).replace(",", ".") }}</div>
+                    <div class="stat-sub">{{ ringkasan.jumlah_warga_menunggak }} KK belum melunasi iuran</div>
+                </article>
+
+                <article class="stat-card">
+                    <div class="stat-top">
+                        <span class="stat-label">Total Warga Terdaftar</span>
+                        <div class="stat-icon blue">KK</div>
+                    </div>
+                    <div class="stat-value">{{ ringkasan.total_warga }} KK</div>
+                    <div class="stat-sub">{{ ringkasan.warga_lunas }} KK sudah lunas bulan ini</div>
+                </article>
+            </section>
+
+            <!-- Antrean Verifikasi & Aksi Cepat -->
+            <section class="content-grid" id="verifikasi">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Pembayaran Menunggu Verifikasi</h2>
+                            <p>Konfirmasi pembayaran yang dikirim oleh warga</p>
+                        </div>
+                        <span class="badge badge-warning">{{ antrean_verifikasi|length }} Menunggu</span>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Warga</th>
+                                    <th>Jenis Iuran</th>
+                                    <th>Tanggal</th>
+                                    <th class="num">Nominal</th>
+                                    <th>Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for p in antrean_verifikasi %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ p.nama_warga }}</strong>
+                                        <div class="text-muted" style="font-size: 0.76rem;">{{ p.alamat }}</div>
+                                    </td>
+                                    <td>{{ p.jenis_iuran }}</td>
+                                    <td>{{ p.tanggal }}</td>
+                                    <td class="num" style="font-weight: 700;">Rp {{ "{:,.0f}".format(p.nominal).replace(",", ".") }}</td>
+                                    <td>
+                                        <div class="action-group">
+                                            <button type="button" class="btn btn-success btn-sm" onclick="alert('Pembayaran {{ p.nama_warga }} diterima (hubungkan ke modul pembayaran).')">Terima</button>
+                                            <button type="button" class="btn btn-danger btn-sm" onclick="alert('Pembayaran {{ p.nama_warga }} ditolak (hubungkan ke modul pembayaran).')">Tolak</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card" id="aksi-cepat">
+                    <div class="card-header">
+                        <div>
+                            <h2>Aksi Cepat Bendahara</h2>
+                            <p>Pintasan pengelolaan data kas &amp; warga</p>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="quick-actions">
+                            <a href="#" class="quick-action-btn" onclick="alert('Menu CRUD Warga (modul master).'); return false;">
+                                <strong>+ Tambah Warga</strong>
+                                <span>Daftarkan KK &amp; akun warga</span>
+                            </a>
+                            <a href="#" class="quick-action-btn" onclick="alert('Menu Jenis Iuran (modul master).'); return false;">
+                                <strong>+ Jenis Iuran</strong>
+                                <span>Atur nominal iuran rutin</span>
+                            </a>
+                            <a href="#" class="quick-action-btn" onclick="alert('Menu Catat Transaksi (modul keuangan).'); return false;">
+                                <strong>+ Catat Kas</strong>
+                                <span>Input pemasukan / pengeluaran</span>
+                            </a>
+                            <a href="#" class="quick-action-btn" onclick="alert('Menu Pengaturan RT (modul keuangan).'); return false;">
+                                <strong>Pengaturan RT</strong>
+                                <span>Nama RT &amp; info rekening</span>
+                            </a>
+                        </div>
+
+                        <div style="margin-top: 20px;" id="ringkasan-iuran">
+                            <strong style="font-size: 0.86rem; display: block; margin-bottom: 10px;">Progres Iuran {{ info_rt.periode }}</strong>
+                            <div class="info-list">
+                                {% for iuran in ringkasan_iuran %}
+                                <div class="info-item">
+                                    <div class="info-item-row">
+                                        <span>{{ iuran.nama }}</span>
+                                        <span class="text-muted">{{ iuran.persen }}%</span>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-fill" style="width: {{ iuran.persen }}%;"></div>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tunggakan Warga & Transaksi Terbaru -->
+            <section class="content-grid content-grid-equal">
+                <div class="card" id="tunggakan">
+                    <div class="card-header">
+                        <div>
+                            <h2>Daftar Tunggakan Warga</h2>
+                            <p>Warga yang belum melunasi iuran berjalan</p>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Nama Warga</th>
+                                    <th>Periode</th>
+                                    <th class="num">Total Tunggakan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in daftar_tunggakan %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ t.nama }}</strong>
+                                        <div class="text-muted" style="font-size: 0.76rem;">{{ t.alamat }}</div>
+                                    </td>
+                                    <td><span class="badge badge-danger">{{ t.bulan }}</span></td>
+                                    <td class="num text-danger" style="font-weight: 700;">Rp {{ "{:,.0f}".format(t.nominal).replace(",", ".") }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card" id="transaksi-kas">
+                    <div class="card-header">
+                        <div>
+                            <h2>Transaksi Kas Terbaru</h2>
+                            <p>Mutasi kas masuk &amp; keluar terakhir</p>
+                        </div>
+                        <a href="{{ url_for('publik.dashboard_publik') }}" class="btn btn-outline btn-sm">Lihat Semua</a>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Tanggal</th>
+                                    <th>Keterangan</th>
+                                    <th class="num">Nominal</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for trx in transaksi_terbaru %}
+                                <tr>
+                                    <td>{{ trx.tanggal }}</td>
+                                    <td>
+                                        <strong>{{ trx.keterangan }}</strong>
+                                        <div class="text-muted" style="font-size: 0.76rem;">{{ trx.kategori }}</div>
+                                    </td>
+                                    <td class="num {% if trx.jenis == 'pemasukan' %}text-success{% else %}text-danger{% endif %}" style="font-weight: 700;">
+                                        {% if trx.jenis == 'pemasukan' %}+{% else %}-{% endif %}
+                                        Rp {{ "{:,.0f}".format(trx.nominal).replace(",", ".") }}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+{% endblock %}
