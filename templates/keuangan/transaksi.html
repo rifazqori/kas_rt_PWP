@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}Transaksi Kas{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 mb-1">Transaksi Kas</h1>
+        <p class="text-muted mb-0">Kelola pemasukan dan pengeluaran kas RT.</p>
+    </div>
+
+    <a href="{{ url_for('keuangan.tambah_transaksi') }}"
+       class="btn btn-primary">
+        + Tambah Transaksi
+    </a>
+</div>
+
+<!-- Ringkasan Keuangan -->
+<div class="row g-3 mb-4">
+
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <p class="text-muted mb-1">Saldo Kas</p>
+                <h4 class="text-primary mb-0">
+                    Rp {{ "{:,.0f}".format(ringkasan.saldo).replace(",", ".") }}
+                </h4>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <p class="text-muted mb-1">Total Pemasukan</p>
+                <h4 class="text-success mb-0">
+                    Rp {{ "{:,.0f}".format(ringkasan.total_masuk).replace(",", ".") }}
+                </h4>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <p class="text-muted mb-1">Total Pengeluaran</p>
+                <h4 class="text-danger mb-0">
+                    Rp {{ "{:,.0f}".format(ringkasan.total_keluar).replace(",", ".") }}
+                </h4>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Tabel Transaksi -->
+<div class="card shadow-sm border-0">
+
+    <div class="card-body">
+
+        <h5 class="card-title mb-3">Riwayat Transaksi</h5>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>No</th>
+                        <th>Tanggal</th>
+                        <th>Kategori</th>
+                        <th>Keterangan</th>
+                        <th>Jenis</th>
+                        <th>Nominal</th>
+                        <th>Sumber</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for item in transaksi %}
+
+                    <tr>
+                        <td>{{ loop.index }}</td>
+
+                        <td>{{ item.tanggal.strftime('%d-%m-%Y') }}</td>
+
+                        <td>{{ item.kategori or '-' }}</td>
+
+                        <td>{{ item.keterangan or '-' }}</td>
+
+                        <td>
+                            {% if item.jenis == 'masuk' %}
+                                <span class="badge text-bg-success">
+                                    Pemasukan
+                                </span>
+                            {% else %}
+                                <span class="badge text-bg-danger">
+                                    Pengeluaran
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            Rp {{ "{:,.0f}".format(item.jumlah).replace(",", ".") }}
+                        </td>
+
+                        <td>
+                            {% if item.pembayaran_id %}
+                                <span class="badge text-bg-info">
+                                    Otomatis
+                                </span>
+                            {% else %}
+                                <span class="badge text-bg-secondary">
+                                    Manual
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if not item.pembayaran_id %}
+
+                                <div class="d-flex gap-1">
+
+                                    <a href="{{ url_for('keuangan.edit_transaksi', id=item.id) }}"
+                                       class="btn btn-sm btn-warning">
+                                        Edit
+                                    </a>
+
+                                    <form method="POST"
+                                          action="{{ url_for('keuangan.hapus_transaksi', id=item.id) }}"
+                                          onsubmit="return confirm('Yakin ingin menghapus transaksi ini?')">
+
+                                        <button type="submit"
+                                                class="btn btn-sm btn-danger">
+                                            Hapus
+                                        </button>
+
+                                    </form>
+
+                                </div>
+
+                            {% else %}
+                                <span class="text-muted small">
+                                    Terkunci
+                                </span>
+                            {% endif %}
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-4">
+                            Belum ada transaksi kas.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

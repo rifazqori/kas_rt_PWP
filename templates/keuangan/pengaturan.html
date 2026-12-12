@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+
+{% block title %}Pengaturan RT{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <h1 class="h3">Pengaturan RT</h1>
+    <p class="text-muted">
+        Kelola informasi RT dan rekening bendahara.
+    </p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+
+                <form method="POST">
+
+                    <h5 class="mb-3">Informasi RT</h5>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="nama_rt">
+                            Nama RT
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="nama_rt"
+                            name="nama_rt"
+                            value="{{ pengaturan.nama_rt or '' }}"
+                            required>
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="nama_bendahara">
+                            Nama Bendahara
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="nama_bendahara"
+                            name="nama_bendahara"
+                            value="{{ pengaturan.nama_bendahara or '' }}">
+                    </div>
+
+                    <hr>
+
+                    <h5 class="mb-3">Informasi Rekening</h5>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="nama_bank">
+                            Nama Bank
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="nama_bank"
+                            name="nama_bank"
+                            value="{{ pengaturan.nama_bank or '' }}"
+                            placeholder="Contoh: BCA">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="no_rekening">
+                            Nomor Rekening
+                        </label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="no_rekening"
+                            name="no_rekening"
+                            value="{{ pengaturan.no_rekening or '' }}">
+                    </div>
+
+                    <div class="mb-4">
+                        <label class="form-label" for="catatan_pembayaran">
+                            Catatan Pembayaran
+                        </label>
+                        <textarea
+                            class="form-control"
+                            id="catatan_pembayaran"
+                            name="catatan_pembayaran"
+                            rows="4">{{ pengaturan.catatan_pembayaran or '' }}</textarea>
+                    </div>
+
+                    <div class="d-flex justify-content-end">
+                        <button type="submit"
+                                class="btn btn-primary">
+                            Simpan Pengaturan
+                        </button>
+                    </div>
+
+                </form>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}
+{% if transaksi %}Edit Transaksi{% else %}Tambah Transaksi{% endif %}
+{% endblock %}
+
+{% block content %}
+
+<div class="mb-4">
+    <a href="{{ url_for('keuangan.transaksi') }}"
+       class="text-decoration-none">
+        &larr; Kembali ke Transaksi Kas
+    </a>
+
+    <h1 class="h3 mt-3">
+        {% if transaksi %}
+            Edit Transaksi Kas
+        {% else %}
+            Tambah Transaksi Kas
+        {% endif %}
+    </h1>
+
+    <p class="text-muted">
+        Isi informasi transaksi pemasukan atau pengeluaran kas RT.
+    </p>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+
+                <form method="POST">
+
+                    <!-- Tanggal -->
+                    <div class="mb-3">
+                        <label for="tanggal" class="form-label">
+                            Tanggal Transaksi
+                        </label>
+
+                        <input
+                            type="date"
+                            class="form-control"
+                            id="tanggal"
+                            name="tanggal"
+                            value="{{ transaksi.tanggal.isoformat() if transaksi else '' }}"
+                            required>
+                    </div>
+
+                    <!-- Jenis -->
+                    <div class="mb-3">
+                        <label for="jenis" class="form-label">
+                            Jenis Transaksi
+                        </label>
+
+                        <select
+                            class="form-select"
+                            id="jenis"
+                            name="jenis"
+                            required>
+
+                            <option value="">-- Pilih Jenis --</option>
+
+                            <option value="masuk"
+                                {% if transaksi and transaksi.jenis == 'masuk' %}selected{% endif %}>
+                                Pemasukan
+                            </option>
+
+                            <option value="keluar"
+                                {% if transaksi and transaksi.jenis == 'keluar' %}selected{% endif %}>
+                                Pengeluaran
+                            </option>
+
+                        </select>
+                    </div>
+
+                    <!-- Kategori -->
+                    <div class="mb-3">
+                        <label for="kategori" class="form-label">
+                            Kategori
+                        </label>
+
+                        <select
+                            class="form-select"
+                            id="kategori"
+                            name="kategori"
+                            required>
+
+                            <option value="">-- Pilih Kategori --</option>
+
+                            {% for kategori in kategori_transaksi %}
+                                <option value="{{ kategori }}"
+                                    {% if transaksi and transaksi.kategori == kategori %}selected{% endif %}>
+                                    {{ kategori }}
+                                </option>
+                            {% endfor %}
+
+                        </select>
+                    </div>
+
+                    <!-- Keterangan -->
+                    <div class="mb-3">
+                        <label for="keterangan" class="form-label">
+                            Keterangan
+                        </label>
+
+                        <textarea
+                            class="form-control"
+                            id="keterangan"
+                            name="keterangan"
+                            rows="3"
+                            placeholder="Contoh: Pembayaran iuran kas bulan Desember"
+                            required>{{ transaksi.keterangan if transaksi else '' }}</textarea>
+                    </div>
+
+                    <!-- Nominal -->
+                    <div class="mb-4">
+                        <label for="jumlah" class="form-label">
+                            Nominal (Rp)
+                        </label>
+
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="jumlah"
+                            name="jumlah"
+                            min="1"
+                            step="1"
+                            value="{{ transaksi.jumlah if transaksi else '' }}"
+                            placeholder="Masukkan nominal transaksi"
+                            required>
+                    </div>
+
+                    <!-- Tombol -->
+                    <div class="d-flex justify-content-end gap-2">
+
+                        <a href="{{ url_for('keuangan.transaksi') }}"
+                           class="btn btn-secondary">
+                            Batal
+                        </a>
+
+                        <button type="submit" class="btn btn-primary">
+                            {% if transaksi %}
+                                Simpan Perubahan
+                            {% else %}
+                                Simpan Transaksi
+                            {% endif %}
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

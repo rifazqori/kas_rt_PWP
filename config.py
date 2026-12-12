@@ -18,4 +18,4 @@ class Config:
         f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SECRET_KEY = os.getenv("SECRET_KEY", "auuh3r1z4t10n_s3cr3t_k3y")
+    SECRET_KEY = os.getenv("SECRET_KEY", "development-only-key")
