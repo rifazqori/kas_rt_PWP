@@ -6,16 +6,16 @@ Warga bisa melihat transparansi kas dan mengonfirmasi pembayaran iuran. Bendahar
 
 Fitur
 
-*Publik (tanpa login)
+\*Publik (tanpa login)
 Transparansi kas: saldo, total pemasukan/pengeluaran, transaksi terbaru
 Laporan bulanan dan cetak
 
-*Warga (login)
+\*Warga (login)
 Lihat tagihan dan status iuran sendiri
 Konfirmasi pembayaran + upload bukti (bayar langsung ke bendahara)
 Riwayat pembayaran (menunggu / diterima / ditolak)
- 
-*Admin / Bendahara (login)
+
+\*Admin / Bendahara (login)
 Dashboard: saldo, tunggakan, pembayaran menunggu verifikasi
 CRUD warga, akun warga, jenis iuran, iuran, dan transaksi kas
 Verifikasi pembayaran (terima / tolak)
@@ -23,23 +23,22 @@ Pengaturan: nama RT, info rekening bendahara
 
 Jenis iuran: Kas RT, Keamanan, Kebersihan, Dana Sosial. Admin bisa menambah jenis iuran sendiri.
 
-
 Struktur Folder
 kas_rt_PWP/
-├── app.py               # buat app, daftarkan controller, jalankan server
-├── config.py            # konfigurasi: baca .env (database, secret key)
-├── database.py          # db = SQLAlchemy(), pembuatan tabel + data awal
-├── models.py            # semua tabel (perubahan lewat Orang 1)
-├── controllers/         # satu file per orang
-│   ├── auth.py          # Orang 1: login, logout, role_required
-│   ├── master.py        # Orang 2: warga + jenis iuran
-│   ├── pembayaran.py    # Orang 3: tagihan, konfirmasi, verifikasi
-│   ├── keuangan.py      # Orang 4: transaksi + pengaturan
-│   └── publik.py        # Orang 5: dashboard, transparansi, laporan
-├── templates/           # satu folder per modul + base.html
-├── static/              # css, js, img
-├── uploads/             # bukti bayar (isi tidak di-commit)
-├── .env.example         # contoh konfigurasi (salin jadi .env)
+├── app.py # buat app, daftarkan controller, jalankan server
+├── config.py # konfigurasi: baca .env (database, secret key)
+├── database.py # db = SQLAlchemy(), pembuatan tabel + data awal
+├── models.py # semua tabel (perubahan lewat Orang 1)
+├── controllers/ # satu file per orang
+│ ├── auth.py # Orang 1: login, logout, role_required
+│ ├── master.py # Orang 2: warga + jenis iuran
+│ ├── pembayaran.py # Orang 3: tagihan, konfirmasi, verifikasi
+│ ├── keuangan.py # Orang 4: transaksi + pengaturan
+│ └── publik.py # Orang 5: dashboard, transparansi, laporan
+├── templates/ # satu folder per modul + base.html
+├── static/ # css, js, img
+├── uploads/ # bukti bayar (isi tidak di-commit)
+├── .env.example # contoh konfigurasi (salin jadi .env)
 ├── requirements.txt
 └── README.md
 
