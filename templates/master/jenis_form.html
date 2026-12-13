@@ -1,0 +1,38 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}{{ judul }}{% endblock %}
+{% block judul_halaman %}{{ judul }}{% endblock %}
+{% block subjudul %}Nominal baru hanya berlaku untuk tagihan berikutnya{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0" style="max-width: 560px">
+  <div class="card-body">
+    <form method="post">
+      <div class="mb-3">
+        <label for="nama" class="form-label">Nama</label>
+        <input id="nama" name="nama" class="form-control" required maxlength="100" value="{{ j.nama or '' }}">
+      </div>
+      <div class="mb-3">
+        <label for="nominal" class="form-label">Nominal (Rp)</label>
+        <input id="nominal" name="nominal" type="number" min="1" class="form-control" required value="{{ j.nominal or '' }}">
+      </div>
+      <div class="mb-3">
+        <label for="periode" class="form-label">Periode</label>
+        <select id="periode" name="periode" class="form-select">
+          {% for p in periode %}<option value="{{ p }}" {{ 'selected' if j.periode == p }}>{{ p|capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-check mb-2">
+        <input id="wajib" name="wajib" type="checkbox" class="form-check-input" {{ 'checked' if j.wajib }}>
+        <label for="wajib" class="form-check-label">Wajib bagi semua warga</label>
+      </div>
+      <div class="form-check mb-3">
+        <input id="aktif" name="aktif" type="checkbox" class="form-check-input" {{ 'checked' if j.aktif }}>
+        <label for="aktif" class="form-check-label">Aktif</label>
+      </div>
+      <button class="btn btn-primary">Simpan</button>
+      <a class="btn btn-link" href="{{ url_for('master.jenis_list') }}">Batal</a>
+    </form>
+  </div>
+</div>
+{% endblock %}
