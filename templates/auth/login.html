@@ -1,28 +1,62 @@
+
 {% extends "base.html" %}
 
-{% block title %}Login{% endblock %}
+{% block title %}Login - Kas RT Digital{% endblock %}
 
-{% block content %}
-<div class="row justify-content-center">
-  <div class="col-md-5 col-lg-4">
-    <div class="card shadow-sm">
-      <div class="card-body p-4">
-        <h1 class="h4 mb-3 text-center">Login</h1>
-        <form method="post">
-          <div class="mb-3">
-            <label for="username" class="form-label">Username</label>
-            <input type="text" class="form-control" id="username" name="username"
-                   required autofocus autocomplete="username">
-          </div>
-          <div class="mb-3">
-            <label for="password" class="form-label">Password</label>
-            <input type="password" class="form-control" id="password" name="password"
-                   required autocomplete="current-password">
-          </div>
-          <button type="submit" class="btn btn-primary w-100">Masuk</button>
+{% block body_class %}login-page{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+{% endblock %}
+
+{% block body %}
+<div class="login-container">
+    <div class="login-card">
+
+        <div class="login-logo">RT</div>
+
+        <h1 class="login-title">Selamat Datang</h1>
+        <p class="login-subtitle">
+            Silakan login ke akun Kas RT Digital
+        </p>
+
+        <form method="POST">
+            <div>
+                <label for="username">Username</label>
+                <input
+                    type="text"
+                    class="form-control"
+                    id="username"
+                    name="username"
+                    placeholder="Masukkan username"
+                    required
+                    autofocus
+                    autocomplete="username"
+                >
+            </div>
+
+            <div>
+                <label for="password">Password</label>
+                <input
+                    type="password"
+                    class="form-control"
+                    id="password"
+                    name="password"
+                    placeholder="Masukkan password"
+                    required
+                    autocomplete="current-password"
+                >
+            </div>
+
+            <button type="submit" class="login-button">
+                Masuk
+            </button>
         </form>
-      </div>
+
+        <div class="login-footer">
+            &copy; 2026 Kas RT Digital
+        </div>
+
     </div>
-  </div>
 </div>
 {% endblock %}

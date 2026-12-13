@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{#
+  Kerangka halaman setelah login (sidebar + topbar), dipakai admin dan warga.
+  Halaman turunan cukup mengisi: title, judul_halaman, subjudul, aksi_topbar, content.
+#}
+{% set ep = request.endpoint or '' %}
+{% set is_admin = current_user.role == 'admin' %}
+
+{% block title %}{% block judul_tab %}{% endblock %} — Kas RT Digital{% endblock %}
+
+{% block body %}
+<div class="app-shell">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">RT</div>
+            <div class="brand-text">
+                <strong>Kas RT Digital</strong>
+                <span>{% if is_admin %}Admin &amp; Bendahara{% else %}Portal Warga{% endif %}</span>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav">
+        {% if is_admin %}
+            <div class="nav-section-label">Utama</div>
+            <a href="{{ url_for('publik.dashboard_admin') }}" class="nav-link {{ 'active' if ep == 'publik.dashboard_admin' }}">
+                <span>&#128202;</span> Dashboard
+            </a>
+            <a href="#" class="nav-link {{ 'active' if ep == 'pembayaran.verifikasi' }}">
+                <span>&#9989;</span> Verifikasi Bayar
+                {% if badge_menu %}<span class="nav-badge">{{ badge_menu }}</span>{% endif %}
+            </a>
+            <a href="#" class="nav-link {{ 'active' if ep.startswith('pembayaran.tagihan') }}">
+                <span>&#128196;</span> Tagihan Iuran
+            </a>
+
+            <div class="nav-section-label">Master Data</div>
+            <a href="#" class="nav-link {{ 'active' if ep.startswith('master.warga') }}">
+                <span>&#128101;</span> Data Warga &amp; Akun
+            </a>
+            <a href="#" class="nav-link {{ 'active' if ep.startswith('master.jenis') }}">
+                <span>&#128179;</span> Jenis Iuran
+            </a>
+
+            <div class="nav-section-label">Keuangan</div>
+            <a href="{{ url_for('keuangan.transaksi') }}" class="nav-link {{ 'active' if ep.endswith('transaksi') }}">
+                <span>&#128181;</span> Transaksi Kas
+            </a>
+            <a href="{{ url_for('publik.dashboard_publik') }}" class="nav-link">
+                <span>&#127760;</span> Laporan Publik
+            </a>
+
+            <div class="nav-section-label">Sistem</div>
+            <a href="{{ url_for('keuangan.pengaturan') }}" class="nav-link {{ 'active' if ep == 'keuangan.pengaturan' }}">
+                <span>&#9881;</span> Pengaturan RT
+            </a>
+        {% else %}
+            <div class="nav-section-label">Menu Warga</div>
+            <a href="{{ url_for('publik.dashboard_warga') }}" class="nav-link {{ 'active' if ep == 'publik.dashboard_warga' }}">
+                <span>&#127968;</span> Dashboard
+            </a>
+            <a href="#" class="nav-link {{ 'active' if ep in ('pembayaran.iuran_saya', 'pembayaran.bayar') }}">
+                <span>&#128196;</span> Tagihan Iuran
+                {% if badge_menu %}<span class="nav-badge">{{ badge_menu }}</span>{% endif %}
+            </a>
+            <a href="#" class="nav-link {{ 'active' if ep == 'pembayaran.riwayat' }}">
+                <span>&#128337;</span> Riwayat Pembayaran
+            </a>
+
+            <div class="nav-section-label">Transparansi</div>
+            <a href="{{ url_for('publik.dashboard_publik') }}" class="nav-link">
+                <span>&#128202;</span> Kas Publik RT
+            </a>
+        {% endif %}
+
+            <div class="nav-section-label">Akun</div>
+            <form action="{{ url_for('auth.logout') }}" method="POST">
+                <button type="submit" class="nav-link">
+                    <span>&#128682;</span> Keluar
+                </button>
+            </form>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-chip">
+                <div class="user-avatar">{{ current_user.nama_tampil[:1]|upper }}</div>
+                <div class="user-meta">
+                    <strong>{{ current_user.nama_tampil }}</strong>
+                    <span>{% if is_admin %}Admin / Bendahara{% elif current_user.warga %}No. {{ current_user.warga.no_rumah }}{% else %}Warga{% endif %}</span>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="main-content">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button id="menuToggle" class="menu-toggle" type="button" aria-label="Buka menu">&#9776;</button>
+                <div class="topbar-title">
+                    <h1>{% block judul_halaman %}{% endblock %}</h1>
+                    <p>{% block subjudul %}{% endblock %}</p>
+                </div>
+            </div>
+            <div class="topbar-actions">{% block aksi_topbar %}{% endblock %}</div>
+        </header>
+
+        <main class="page-body">
+            {% with pesan = get_flashed_messages(with_categories=true) %}
+            {% for kategori, isi in pesan %}
+            <div class="alert alert-{{ kategori if kategori in ('success', 'danger', 'warning', 'info') else 'info' }}" role="alert">{{ isi }}</div>
+            {% endfor %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% endblock %}

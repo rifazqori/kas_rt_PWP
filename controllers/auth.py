@@ -42,11 +42,17 @@ def _tujuan_aman(url):
         return url
     return None
 
+def _dashboard_sesuai_peran(user):
+    if user.role == "admin":
+        return redirect(url_for("publik.dashboard_admin"))
+    if user.role == "warga":
+        return redirect(url_for("publik.dashboard_warga"))
+    return redirect(url_for("publik.dashboard_publik"))
 
 @bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
-        return redirect(url_for("auth.beranda"))
+        return _dashboard_sesuai_peran(current_user)
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -56,7 +62,9 @@ def login():
         if user and user.check_password(password):
             login_user(user)
             flash(f"Selamat datang, {user.nama_tampil}!", "success")
-            return redirect(_tujuan_aman(request.args.get("next")) or url_for("auth.beranda"))
+            
+            tujuan = _tujuan_aman(request.args.get("next"))
+            return redirect(tujuan) if tujuan else _dashboard_sesuai_peran(user)
 
         flash("Username atau password salah.", "danger")
 
@@ -68,12 +76,11 @@ def login():
 def logout():
     logout_user()
     flash("Kamu sudah keluar.", "info")
-    return redirect(url_for("auth.login"))
+    return redirect(url_for("publik.dashboard_publik"))
 
 
-@bp.route("/beranda")
+@bp.route("/dashboard")
 @login_required
-def beranda():
-    # Halaman sementara setelah login. Tujuan ini bisa diganti nanti
-    # (misalnya admin ke dashboard, warga ke halaman iuran saya).
-    return render_template("auth/beranda.html")
+def dashboard():
+    return _dashboard_sesuai_peran(current_user)
+

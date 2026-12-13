@@ -1,4 +1,6 @@
 from flask import Blueprint, render_template
+from flask_login import login_required
+from controllers.auth import role_required
 
 publik_bp = Blueprint("publik", __name__)
 
@@ -71,10 +73,6 @@ def _get_transaksi_terbaru():
         },
     ]
 
-
-# =====================================================================
-# 1. DASHBOARD PUBLIK (TANPA LOGIN)
-# =====================================================================
 @publik_bp.route("/")
 @publik_bp.route("/publik")
 def dashboard_publik():
@@ -105,12 +103,9 @@ def dashboard_publik():
     )
 
 
-# =====================================================================
-# 2. DASHBOARD WARGA (LOGIN)
-# Catatan: Tambahkan @login_required & @role_required("warga")
-#          setelah controllers/auth.py selesai diimplementasikan.
-# =====================================================================
 @publik_bp.route("/dashboard/warga")
+@login_required
+@role_required("warga")
 def dashboard_warga():
     info_rt = _get_info_rt()
     warga = {
@@ -203,13 +198,9 @@ def dashboard_warga():
         riwayat_pembayaran=riwayat_pembayaran,
     )
 
-
-# =====================================================================
-# 3. DASHBOARD ADMIN / BENDAHARA (LOGIN)
-# Catatan: Tambahkan @login_required & @role_required("admin")
-#          setelah controllers/auth.py selesai diimplementasikan.
-# =====================================================================
 @publik_bp.route("/dashboard/admin")
+@login_required
+@role_required("admin")
 def dashboard_admin():
     info_rt = _get_info_rt()
     admin = {

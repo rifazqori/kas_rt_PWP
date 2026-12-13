@@ -9,15 +9,17 @@
             <div class="brand-icon">RT</div>
             <div>
                 <strong>Kas RT Digital</strong>
-                <span>{{ info_rt.nama_rt }} &middot; {{ info_rt.wilayah }}</span>
+                <span>{{ info_rt.nama_rt }}</span>
             </div>
         </a>
 
         <div class="topbar-actions">
-            <nav class="role-switcher" aria-label="Pilih Dashboard">
-            </nav>
             <button type="button" class="btn btn-outline btn-sm" onclick="window.print()">Cetak Laporan</button>
-            <a href="{{ url_for('publik.dashboard_warga') }}" class="btn btn-primary btn-sm">Masuk Warga</a>
+            {% if current_user.is_authenticated %}
+            <a href="{{ url_for('auth.dashboard') }}" class="btn btn-primary btn-sm">Ke Dashboard</a>
+            {% else %}
+            <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-sm">Login</a>
+            {% endif %}
         </div>
     </div>
 </header>
@@ -27,7 +29,7 @@
         <div>
             <div class="hero-eyebrow">&#128275; Akses Publik &middot; Tanpa Login</div>
             <h1>Transparansi Keuangan {{ info_rt.nama_rt }}</h1>
-            <p>Laporan kas terbuka untuk seluruh warga {{ info_rt.wilayah }}. Periode berjalan: <strong>{{ info_rt.periode }}</strong>.</p>
+            <p>Laporan kas terbuka untuk seluruh warga. Periode ditampilkan: <strong>{{ info_rt.periode }}</strong>.</p>
         </div>
         <div class="no-print">
             <span class="badge" style="background: rgba(255,255,255,0.2); color: #fff; padding: 8px 14px; font-size: 0.82rem;">
@@ -128,6 +130,8 @@
                             <span>Target: Rp {{ "{:,.0f}".format(iuran.target).replace(",", ".") }}</span>
                         </div>
                     </div>
+                    {% else %}
+                    <p class="text-muted" style="font-size: 0.85rem;">Belum ada tagihan pada periode ini.</p>
                     {% endfor %}
                 </div>
             </div>
@@ -138,7 +142,7 @@
     <section class="card">
         <div class="card-header">
             <div>
-                <h2>Transaksi Kas Terbaru</h2>
+                <h2>Transaksi Kas — {{ info_rt.periode }}</h2>
                 <p>Catatan pemasukan dan pengeluaran yang telah diverifikasi bendahara</p>
             </div>
             <div class="filter-bar no-print">
@@ -176,6 +180,8 @@
                             Rp {{ "{:,.0f}".format(trx.nominal).replace(",", ".") }}
                         </td>
                     </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="empty-row">Belum ada transaksi pada periode ini.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -184,6 +190,6 @@
 </main>
 
 <footer class="public-footer no-print">
-    &copy; {{ info_rt.tahun }} Kas RT Digital &mdash; {{ info_rt.nama_rt }}, {{ info_rt.wilayah }}. Halaman ini dapat diakses publik tanpa login.
+    &copy; {{ info_rt.tahun }} Kas RT Digital &mdash; {{ info_rt.nama_rt }}. Halaman ini dapat diakses publik tanpa login.
 </footer>
 {% endblock %}
