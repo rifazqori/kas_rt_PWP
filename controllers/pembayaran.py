@@ -1,6 +1,6 @@
 import os
 import uuid
-
+from dashboard_bayar import HALAMAN
 from datetime import date, datetime
 
 from flask import (
@@ -53,152 +53,6 @@ MAX_FILE_SIZE = 3 * 1024 * 1024
 # Semua halaman pembayaran dibuat dalam file ini.
 # ==================================================
 
-HALAMAN = """
-<!DOCTYPE html>
-<html lang="id">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ judul }} - Kas RT Digital</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            margin: 0;
-            padding: 25px;
-            color: #263238;
-        }
-
-        .container {
-            max-width: 1050px;
-            margin: auto;
-        }
-
-        .card {
-            background: white;
-            padding: 22px;
-            border-radius: 10px;
-            margin-bottom: 20px;
-            box-shadow: 0 2px 8px #00000010;
-        }
-
-        h2 { margin-top: 0; }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 15px;
-        }
-
-        th, td {
-            padding: 12px;
-            border-bottom: 1px solid #eee;
-            text-align: left;
-        }
-
-        th { background: #f1f5f9; }
-
-        input, select, textarea {
-            width: 100%;
-            padding: 10px;
-            margin: 7px 0 15px;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-            box-sizing: border-box;
-        }
-
-        button, .btn {
-            display: inline-block;
-            border: none;
-            padding: 10px 15px;
-            border-radius: 6px;
-            background: #2563eb;
-            color: white;
-            cursor: pointer;
-            text-decoration: none;
-            margin: 3px;
-        }
-
-        .success { background: #dcfce7; color: #166534; padding: 10px; }
-        .danger { background: #fee2e2; color: #991b1b; padding: 10px; }
-        .warning { background: #fef3c7; color: #92400e; padding: 10px; }
-
-        .status {
-            font-weight: bold;
-        }
-
-        .lunas, .diterima { color: green; }
-        .belum, .ditolak { color: red; }
-        .menunggu { color: #d97706; }
-
-        .navigasi {
-            margin-bottom: 20px;
-        }
-
-        .navigasi a {
-            margin-right: 12px;
-            color: #2563eb;
-            text-decoration: none;
-        }
-
-        .form-inline {
-            display: inline;
-        }
-
-        @media(max-width: 650px) {
-            body { padding: 10px; }
-            .card { overflow-x: auto; }
-            table { min-width: 600px; }
-        }
-    </style>
-</head>
-
-<body>
-<div class="container">
-
-    <h2>{{ judul }}</h2>
-
-    <div class="navigasi">
-        {% if current_user.role == 'admin' %}
-            <a href="{{ url_for('pembayaran.daftar_verifikasi') }}">
-                Verifikasi Pembayaran
-            </a>
-            <a href="{{ url_for('pembayaran.tambah_tagihan') }}">
-                Buat Tagihan
-            </a>
-            <a href="{{ url_for('publik.dashboard_admin') }}">
-                Dashboard
-            </a>
-        {% else %}
-            <a href="{{ url_for('pembayaran.daftar_iuran') }}">
-                Tagihan Saya
-            </a>
-            <a href="{{ url_for('pembayaran.riwayat_pembayaran') }}">
-                Riwayat Pembayaran
-            </a>
-            <a href="{{ url_for('publik.dashboard_warga') }}">
-                Dashboard
-            </a>
-        {% endif %}
-    </div>
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for kategori, pesan in messages %}
-            <div class="{{ kategori }}">{{ pesan }}</div>
-            <br>
-        {% endfor %}
-    {% endwith %}
-
-    <div class="card">
-        {{ isi|safe }}
-    </div>
-
-</div>
-</body>
-</html>
-"""
-
-
 def tampilkan_halaman(judul, isi, **data):
     return render_template_string(
         HALAMAN,
@@ -249,63 +103,6 @@ def daftar_iuran():
     ).order_by(
         Iuran.id.desc()
     ).all()
-
-    isi = """
-    <h3>Daftar Tagihan Iuran Saya</h3>
-
-    <table>
-        <tr>
-            <th>Jenis Iuran</th>
-            <th>Periode</th>
-            <th>Nominal</th>
-            <th>Status</th>
-            <th>Aksi</th>
-        </tr>
-
-        {% for i in daftar %}
-        <tr>
-            <td>{{ i.jenis.nama }}</td>
-            <td>{{ i.periode }}</td>
-            <td>{{ format_rupiah(i.nominal) }}</td>
-
-            <td>
-                {% if i.status == 'lunas' %}
-                    <span class="status lunas">Lunas</span>
-                {% else %}
-                    {% set menunggu = i.pembayaran
-                        |selectattr('status', 'equalto', 'menunggu')
-                        |list %}
-
-                    {% if menunggu %}
-                        <span class="status menunggu">
-                            Menunggu Verifikasi
-                        </span>
-                    {% else %}
-                        <span class="status belum">
-                            Belum Lunas
-                        </span>
-                    {% endif %}
-                {% endif %}
-            </td>
-
-            <td>
-                {% if i.status != 'lunas' %}
-                    <a class="btn"
-                       href="{{ url_for('pembayaran.konfirmasi_bayar', id=i.id) }}">
-                       Bayar
-                    </a>
-                {% else %}
-                    Sudah dibayar
-                {% endif %}
-            </td>
-        </tr>
-        {% else %}
-        <tr>
-            <td colspan="5">Belum ada tagihan.</td>
-        </tr>
-        {% endfor %}
-    </table>
-    """
 
     return tampilkan_halaman(
         "Tagihan Saya",
@@ -418,47 +215,12 @@ def konfirmasi_bayar(id):
             flash("Terjadi kesalahan saat menyimpan pembayaran.", "danger")
             return redirect(request.url)
 
-    isi = """
-    <h3>Konfirmasi Pembayaran</h3>
-
-    <p><b>Jenis Iuran:</b> {{ iuran.jenis.nama }}</p>
-    <p><b>Periode:</b> {{ iuran.periode }}</p>
-    <p><b>Nominal:</b> {{ format_rupiah(iuran.nominal) }}</p>
-
-    <form method="POST" enctype="multipart/form-data">
-
-        <label>Metode Pembayaran</label>
-        <select name="metode" required>
-            <option value="transfer">Transfer</option>
-            <option value="tunai">Tunai ke Bendahara</option>
-        </select>
-
-        <label>Bukti Pembayaran</label>
-        <input type="file"
-               name="bukti"
-               accept=".jpg,.jpeg,.png,.pdf"
-               required>
-
-        <small>Format JPG, JPEG, PNG, PDF. Maksimal 3 MB.</small>
-        <br><br>
-
-        <button type="submit">Kirim Konfirmasi</button>
-
-        <a class="btn"
-           href="{{ url_for('pembayaran.daftar_iuran') }}">
-           Kembali
-        </a>
-
-    </form>
-    """
-
     return tampilkan_halaman(
         "Konfirmasi Pembayaran",
         isi,
         iuran=iuran,
         format_rupiah=format_rupiah
     )
-
 
 # ==================================================
 # 3. WARGA MELIHAT RIWAYAT PEMBAYARAN
@@ -477,51 +239,12 @@ def riwayat_pembayaran():
         .all()
     )
 
-    isi = """
-    <h3>Riwayat Pembayaran</h3>
-
-    <table>
-        <tr>
-            <th>Tanggal</th>
-            <th>Jenis Iuran</th>
-            <th>Periode</th>
-            <th>Nominal</th>
-            <th>Metode</th>
-            <th>Status</th>
-            <th>Catatan</th>
-        </tr>
-
-        {% for p in riwayat %}
-        <tr>
-            <td>{{ p.tanggal_kirim.strftime('%d-%m-%Y %H:%M') }}</td>
-            <td>{{ p.iuran.jenis.nama }}</td>
-            <td>{{ p.iuran.periode }}</td>
-            <td>{{ format_rupiah(p.jumlah) }}</td>
-            <td>{{ p.metode }}</td>
-
-            <td>
-                <span class="status {{ p.status }}">
-                    {{ p.status|capitalize }}
-                </span>
-            </td>
-
-            <td>{{ p.alasan_tolak or '-' }}</td>
-        </tr>
-        {% else %}
-        <tr>
-            <td colspan="7">Belum ada riwayat pembayaran.</td>
-        </tr>
-        {% endfor %}
-    </table>
-    """
-
     return tampilkan_halaman(
         "Riwayat Pembayaran",
         isi,
         riwayat=riwayat,
         format_rupiah=format_rupiah
     )
-
 
 # ==================================================
 # 4. ADMIN MEMBUAT TAGIHAN
@@ -591,43 +314,6 @@ def tambah_tagihan():
             current_app.logger.exception("Gagal membuat tagihan")
             flash("Gagal menyimpan tagihan.", "danger")
 
-    isi = """
-    <h3>Buat Tagihan Warga</h3>
-
-    <form method="POST">
-
-        <label>Nama Warga</label>
-        <select name="warga_id" required>
-            <option value="">-- Pilih Warga --</option>
-            {% for w in warga %}
-                <option value="{{ w.id }}">
-                    {{ w.nama }} - Rumah {{ w.no_rumah }}
-                </option>
-            {% endfor %}
-        </select>
-
-        <label>Jenis Iuran</label>
-        <select name="jenis_iuran_id" required>
-            <option value="">-- Pilih Jenis Iuran --</option>
-            {% for j in jenis_iuran %}
-                <option value="{{ j.id }}">
-                    {{ j.nama }} - {{ format_rupiah(j.nominal) }}
-                </option>
-            {% endfor %}
-        </select>
-
-        <label>Periode</label>
-        <input type="text"
-               name="periode"
-               placeholder="Contoh: Desember 2026"
-               maxlength="20"
-               required>
-
-        <button type="submit">Buat Tagihan</button>
-
-    </form>
-    """
-
     return tampilkan_halaman(
         "Tambah Tagihan",
         isi,
@@ -651,77 +337,6 @@ def daftar_verifikasi():
     ).order_by(
         Pembayaran.tanggal_kirim.asc()
     ).all()
-
-    isi = """
-    <h3>Daftar Pembayaran Menunggu Verifikasi</h3>
-
-    <table>
-        <tr>
-            <th>Nama Warga</th>
-            <th>Jenis Iuran</th>
-            <th>Periode</th>
-            <th>Nominal</th>
-            <th>Tanggal</th>
-            <th>Bukti</th>
-            <th>Aksi</th>
-        </tr>
-
-        {% for p in daftar %}
-        <tr>
-            <td>{{ p.iuran.warga.nama }}</td>
-            <td>{{ p.iuran.jenis.nama }}</td>
-            <td>{{ p.iuran.periode }}</td>
-            <td>{{ format_rupiah(p.jumlah) }}</td>
-            <td>{{ p.tanggal_kirim.strftime('%d-%m-%Y') }}</td>
-
-            <td>
-                {% if p.bukti %}
-                    <a href="{{ url_for(
-                        'pembayaran.bukti_pembayaran',
-                        id=p.id
-                    ) }}" target="_blank">
-                        Lihat Bukti
-                    </a>
-                {% else %}
-                    Tidak ada
-                {% endif %}
-            </td>
-
-            <td>
-                <form method="POST"
-                      action="{{ url_for(
-                          'pembayaran.verifikasi_pembayaran',
-                          id=p.id
-                      ) }}">
-
-                    <button name="keputusan"
-                            value="diterima"
-                            type="submit">
-                        Terima
-                    </button>
-
-                    <button name="keputusan"
-                            value="ditolak"
-                            type="submit">
-                        Tolak
-                    </button>
-
-                    <input type="text"
-                           name="alasan_tolak"
-                           placeholder="Alasan penolakan">
-
-                </form>
-            </td>
-        </tr>
-        {% else %}
-        <tr>
-            <td colspan="7">
-                Tidak ada pembayaran yang menunggu verifikasi.
-            </td>
-        </tr>
-        {% endfor %}
-    </table>
-    """
 
     return tampilkan_halaman(
         "Verifikasi Pembayaran",
