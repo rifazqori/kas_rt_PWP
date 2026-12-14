@@ -1,0 +1,47 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Data Warga{% endblock %}
+{% block judul_halaman %}Data Warga &amp; Akun{% endblock %}
+{% block subjudul %}Kelola data warga dan akun login mereka{% endblock %}
+{% block aksi_topbar %}<a href="{{ url_for('master.warga_tambah') }}" class="btn btn-primary">+ Tambah Warga</a>{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0">
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle">
+        <thead class="table-light">
+          <tr><th>No. Rumah</th><th>Nama</th><th>No. HP</th><th>Akun</th><th>Status</th><th class="text-end">Aksi</th></tr>
+        </thead>
+        <tbody>
+        {% for w in rows %}
+          <tr class="{{ 'text-muted' if w.status != 'aktif' }}">
+            <td>{{ w.no_rumah }}</td>
+            <td>{{ w.nama }}</td>
+            <td>{{ w.no_hp or '-' }}</td>
+            <td>
+              {% if w.akun %}<span class="badge text-bg-success">{{ w.akun.username }}</span>
+              {% else %}<span class="badge text-bg-secondary">Belum ada</span>{% endif %}
+            </td>
+            <td>{{ 'Aktif' if w.status == 'aktif' else 'Nonaktif' }}</td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-outline-primary" href="{{ url_for('master.warga_ubah', id=w.id) }}">Ubah</a>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('master.warga_akun', id=w.id) }}">{{ 'Akun' if w.akun else 'Buat akun' }}</a>
+              <form method="post" action="{{ url_for('master.warga_status', id=w.id) }}" class="d-inline">
+                <button class="btn btn-sm btn-outline-warning">{{ 'Nonaktifkan' if w.status == 'aktif' else 'Aktifkan' }}</button>
+              </form>
+              <form method="post" action="{{ url_for('master.warga_hapus', id=w.id) }}" class="d-inline">
+                <button class="btn btn-sm btn-outline-danger">Hapus</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-4">Belum ada warga.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-muted small mb-0">Warga yang pindah sebaiknya dinonaktifkan. Warga yang sudah punya tagihan tidak bisa dihapus.</p>
+  </div>
+</div>
+{% endblock %}
