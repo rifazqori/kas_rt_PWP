@@ -96,24 +96,23 @@ HALAMAN = """
             table { min-width: 600px; }
         }
     </style>
-</head>
+    <body>
+    <div class="container">
 
-<body>
-<div class="container">
+        <h2>{{ judul }}</h2>
 
-    <h2>{{ judul }}</h2>
-
-    <div class="navigasi">
-        {% if current_user.role == 'admin' %}
-            <a href="{{ url_for('pembayaran.daftar_verifikasi') }}">
-                Verifikasi Pembayaran
-            </a>
-            <a href="{{ url_for('pembayaran.tambah_tagihan') }}">
-                Buat Tagihan
-            </a>
-            <a href="{{ url_for('publik.dashboard_admin') }}">
-                Dashboard
-            </a>
+        <div class="navigasi">
+            {% if current_user.role == 'admin' %}
+                <a href="{{ url_for('pembayaran.daftar_verifikasi') }}">
+                    Verifikasi Pembayaran
+                </a>
+                <a href="{{ url_for('pembayaran.tambah_tagihan') }}">
+                    Buat Tagihan
+                </a>
+                <a href="{{ url_for('publik.dashboard_admin') }}">
+                    Dashboard
+                </a>
+        </div>
         {% else %}
             <a href="{{ url_for('pembayaran.daftar_iuran') }}">
                 Tagihan Saya
@@ -137,9 +136,9 @@ HALAMAN = """
     <div class="card">
         {{ isi|safe }}
     </div>
-
-</div>
 </body>
+</head>
+
 </html>
 """
     isi = """
