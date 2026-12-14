@@ -1,0 +1,54 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Konfirmasi Pembayaran{% endblock %}
+{% block judul_halaman %}Konfirmasi Pembayaran{% endblock %}
+{% block subjudul %}Unggah bukti setelah kamu membayar ke bendahara{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Jenis iuran</dt><dd class="col-sm-8">{{ iuran.jenis.nama }}</dd>
+          <dt class="col-sm-4">Periode</dt><dd class="col-sm-8">{{ iuran.periode }}</dd>
+          <dt class="col-sm-4">Nominal</dt><dd class="col-sm-8"><strong>{{ rupiah(iuran.nominal) }}</strong></dd>
+        </dl>
+        <hr>
+        <form method="post" enctype="multipart/form-data">
+          <div class="mb-3">
+            <label for="metode" class="form-label">Metode pembayaran</label>
+            <select id="metode" name="metode" class="form-select" required>
+              <option value="transfer">Transfer</option>
+              <option value="tunai">Tunai ke Bendahara</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="bukti" class="form-label">Bukti pembayaran</label>
+            <input id="bukti" type="file" name="bukti" class="form-control"
+                   accept=".jpg,.jpeg,.png,.pdf" required>
+            <div class="form-text">Format JPG, JPEG, PNG, atau PDF. Maksimal 3 MB.</div>
+          </div>
+          <button type="submit" class="btn btn-primary">Kirim Konfirmasi</button>
+          <a class="btn btn-link" href="{{ url_for('pembayaran.daftar_iuran') }}">Kembali</a>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {% if pengaturan %}
+  <div class="col-lg-6">
+    <div class="card shadow-sm border-0">
+      <div class="card-body">
+        <h6 class="mb-3">Rekening Bendahara</h6>
+        <p class="mb-1"><strong>{{ pengaturan.nama_bank or '-' }}</strong> &middot; {{ pengaturan.no_rekening or '-' }}</p>
+        <p class="text-muted small mb-2">a.n. {{ pengaturan.nama_bendahara or '-' }}</p>
+        {% if pengaturan.catatan_pembayaran %}
+          <p class="small mb-0">{{ pengaturan.catatan_pembayaran }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

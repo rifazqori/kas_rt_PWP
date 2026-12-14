@@ -1,0 +1,42 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Tambah Tagihan{% endblock %}
+{% block judul_halaman %}Buat Tagihan Warga{% endblock %}
+{% block subjudul %}Nominal otomatis mengikuti jenis iuran yang dipilih{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0" style="max-width: 560px">
+  <div class="card-body">
+    <form method="post">
+      <div class="mb-3">
+        <label for="warga_id" class="form-label">Nama warga</label>
+        <select id="warga_id" name="warga_id" class="form-select" required>
+          <option value="">-- Pilih warga --</option>
+          {% for w in warga %}
+            <option value="{{ w.id }}" {{ 'selected' if form.get('warga_id') == w.id|string }}>
+              {{ w.nama }} - Rumah {{ w.no_rumah }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label for="jenis_iuran_id" class="form-label">Jenis iuran</label>
+        <select id="jenis_iuran_id" name="jenis_iuran_id" class="form-select" required>
+          <option value="">-- Pilih jenis iuran --</option>
+          {% for j in jenis_iuran %}
+            <option value="{{ j.id }}" {{ 'selected' if form.get('jenis_iuran_id') == j.id|string }}>
+              {{ j.nama }} - {{ rupiah(j.nominal) }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="mb-3">
+        <label for="periode" class="form-label">Periode</label>
+        <input id="periode" type="text" name="periode" class="form-control" maxlength="20"
+               placeholder="Contoh: Desember 2026" value="{{ form.get('periode', '') }}" required>
+      </div>
+      <button type="submit" class="btn btn-primary">Buat Tagihan</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{# Komponen kecil yang dipakai bersama oleh halaman pembayaran #}
+
+{% macro badge_status(status) -%}
+  {%- set peta = {
+    'lunas':    ('success', 'Lunas'),
+    'diterima': ('success', 'Diterima'),
+    'belum':    ('danger',  'Belum Lunas'),
+    'ditolak':  ('danger',  'Ditolak'),
+    'menunggu': ('warning', 'Menunggu Verifikasi'),
+  } -%}
+  {%- set info = peta.get(status, ('neutral', status|capitalize)) -%}
+  <span class="badge badge-{{ info[0] }}">{{ info[1] }}</span>
+{%- endmacro %}

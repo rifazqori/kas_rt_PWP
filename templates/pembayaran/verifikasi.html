@@ -1,0 +1,48 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Verifikasi Pembayaran{% endblock %}
+{% block judul_halaman %}Verifikasi Pembayaran{% endblock %}
+{% block subjudul %}Pembayaran warga yang menunggu keputusan bendahara{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0">
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Nama Warga</th><th>Jenis Iuran</th><th>Periode</th><th>Nominal</th>
+            <th>Tanggal</th><th>Bukti</th><th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for p in daftar %}
+          <tr>
+            <td>{{ p.iuran.warga.nama }}</td>
+            <td>{{ p.iuran.jenis.nama }}</td>
+            <td>{{ p.iuran.periode }}</td>
+            <td>{{ rupiah(p.jumlah) }}</td>
+            <td class="text-nowrap">{{ p.tanggal_kirim.strftime('%d-%m-%Y') }}</td>
+            <td>
+              {% if p.bukti %}
+                <a href="{{ url_for('pembayaran.bukti_pembayaran', id=p.id) }}" target="_blank" rel="noopener">Lihat bukti</a>
+              {% else %}-{% endif %}
+            </td>
+            <td style="min-width: 260px">
+              <form method="post" action="{{ url_for('pembayaran.verifikasi_pembayaran', id=p.id) }}">
+                <input type="text" name="alasan_tolak" class="form-control form-control-sm mb-2"
+                       placeholder="Alasan (diisi jika ditolak)" maxlength="255">
+                <button name="keputusan" value="diterima" class="btn btn-sm btn-success">Terima</button>
+                <button name="keputusan" value="ditolak" class="btn btn-sm btn-outline-danger">Tolak</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-4">Tidak ada pembayaran yang menunggu verifikasi.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
