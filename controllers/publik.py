@@ -1,8 +1,261 @@
+from datetime import date, datetime
+
 from flask import Blueprint, render_template
 from flask_login import login_required
+from sqlalchemy import func, case
+
 from controllers.auth import role_required
+from database import db
+from models import (
+    TransaksiKas,
+    Pengaturan,
+    Iuran,
+    Warga,
+)
 
 publik_bp = Blueprint("publik", __name__)
+
+
+NAMA_BULAN = [
+    "Januari", "Februari", "Maret", "April",
+    "Mei", "Juni", "Juli", "Agustus",
+    "September", "Oktober", "November", "Desember"
+]
+
+
+def _get_info_rt():
+    data = Pengaturan.query.first()
+    sekarang = datetime.now()
+
+    return {
+        "nama_rt": data.nama_rt if data else "RT",
+        "wilayah": "",
+        "periode": f"{NAMA_BULAN[sekarang.month - 1]} {sekarang.year}",
+        "tahun": sekarang.year,
+        "terakhir_update": sekarang.strftime("%d %b %Y, %H:%M WIB"),
+    }
+
+
+def _get_ringkasan_kas():
+    total_masuk = (
+        db.session.query(
+            func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+        )
+        .filter_by(jenis="masuk")
+        .scalar()
+    )
+
+    total_keluar = (
+        db.session.query(
+            func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+        )
+        .filter_by(jenis="keluar")
+        .scalar()
+    )
+
+    saldo = total_masuk - total_keluar
+
+    sekarang = date.today()
+
+    masuk_bulan = (
+        db.session.query(
+            func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+        )
+        .filter(
+            TransaksiKas.jenis == "masuk",
+            func.extract("month", TransaksiKas.tanggal) == sekarang.month,
+            func.extract("year", TransaksiKas.tanggal) == sekarang.year,
+        )
+        .scalar()
+    )
+
+    keluar_bulan = (
+        db.session.query(
+            func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+        )
+        .filter(
+            TransaksiKas.jenis == "keluar",
+            func.extract("month", TransaksiKas.tanggal) == sekarang.month,
+            func.extract("year", TransaksiKas.tanggal) == sekarang.year,
+        )
+        .scalar()
+    )
+
+    total_warga = Warga.query.filter_by(status="aktif").count()
+
+    periode = f"{NAMA_BULAN[sekarang.month - 1]} {sekarang.year}"
+
+    warga_lunas_subquery = (
+        db.session.query(Iuran.warga_id)
+        .filter(Iuran.periode == periode)
+        .group_by(Iuran.warga_id)
+        .having(
+            func.sum(
+                case(
+                    (Iuran.status != "lunas", 1),
+                    else_=0
+                )
+            ) == 0
+        )
+        .subquery()
+    )
+
+    warga_lunas = (
+        db.session.query(func.count())
+        .select_from(warga_lunas_subquery)
+        .scalar()
+    ) or 0
+
+    persen_lunas = (
+        round(warga_lunas / total_warga * 100)
+        if total_warga else 0
+    )
+
+    return {
+        "saldo": saldo,
+        "total_pemasukan": masuk_bulan,
+        "total_pengeluaran": keluar_bulan,
+        "warga_lunas": warga_lunas,
+        "total_warga": total_warga,
+        "persen_lunas": persen_lunas,
+    }
+
+
+def _get_arus_kas_bulanan():
+    sekarang = date.today()
+    hasil = []
+
+    for mundur in range(5, -1, -1):
+        bulan = sekarang.month - mundur
+        tahun = sekarang.year
+
+        while bulan <= 0:
+            bulan += 12
+            tahun -= 1
+
+        masuk = (
+            db.session.query(
+                func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+            )
+            .filter(
+                TransaksiKas.jenis == "masuk",
+                func.extract("month", TransaksiKas.tanggal) == bulan,
+                func.extract("year", TransaksiKas.tanggal) == tahun,
+            )
+            .scalar()
+        )
+
+        keluar = (
+            db.session.query(
+                func.coalesce(func.sum(TransaksiKas.jumlah), 0)
+            )
+            .filter(
+                TransaksiKas.jenis == "keluar",
+                func.extract("month", TransaksiKas.tanggal) == bulan,
+                func.extract("year", TransaksiKas.tanggal) == tahun,
+            )
+            .scalar()
+        )
+
+        hasil.append({
+            "bulan": NAMA_BULAN[bulan - 1][:3],
+            "masuk": masuk,
+            "keluar": keluar,
+            "tinggi_masuk": 0,
+            "tinggi_keluar": 0,
+        })
+
+    nilai_tertinggi = max(
+        [item["masuk"] for item in hasil]
+        + [item["keluar"] for item in hasil]
+        + [1]
+    )
+
+    for item in hasil:
+        item["tinggi_masuk"] = round(
+            item["masuk"] / nilai_tertinggi * 100
+        )
+        item["tinggi_keluar"] = round(
+            item["keluar"] / nilai_tertinggi * 100
+        )
+
+    return hasil
+
+
+def _get_ringkasan_iuran():
+    sekarang = date.today()
+    periode = f"{NAMA_BULAN[sekarang.month - 1]} {sekarang.year}"
+
+    daftar = (
+        db.session.query(
+            Iuran.jenis_iuran_id,
+            func.sum(Iuran.nominal).label("target"),
+            func.sum(
+                case(
+                    (Iuran.status == "lunas", Iuran.nominal),
+                    else_=0
+                )
+            ).label("terkumpul"),
+        )
+        .filter(Iuran.periode == periode)
+        .group_by(Iuran.jenis_iuran_id)
+        .all()
+    )
+
+    from models import JenisIuran
+
+    hasil = []
+
+    for item in daftar:
+        jenis = db.session.get(JenisIuran, item.jenis_iuran_id)
+
+        target = item.target or 0
+        terkumpul = item.terkumpul or 0
+
+        persen = round(terkumpul / target * 100) if target else 0
+
+        hasil.append({
+            "nama": jenis.nama if jenis else "Lainnya",
+            "terkumpul": terkumpul,
+            "target": target,
+            "persen": persen,
+        })
+
+    return hasil
+
+
+def _get_transaksi_terbaru():
+    sekarang = date.today()
+
+    daftar = (
+        TransaksiKas.query
+        .filter(
+            func.extract("month", TransaksiKas.tanggal) == sekarang.month,
+            func.extract("year", TransaksiKas.tanggal) == sekarang.year,
+        )
+        .order_by(
+            TransaksiKas.tanggal.desc(),
+            TransaksiKas.id.desc()
+        )
+        .limit(20)
+        .all()
+    )
+
+    hasil = []
+
+    for trx in daftar:
+        hasil.append({
+            "tanggal": trx.tanggal.strftime("%d %b %Y"),
+            "keterangan": trx.keterangan or "-",
+            "kategori": trx.kategori or "-",
+            "jenis": (
+                "pemasukan" if trx.jenis == "masuk"
+                else "pengeluaran"
+            ),
+            "nominal": trx.jumlah,
+        })
+
+    return hasil
 
 
 def _get_info_rt():
@@ -77,27 +330,13 @@ def _get_transaksi_terbaru():
 @publik_bp.route("/publik")
 def dashboard_publik():
     info_rt = _get_info_rt()
-    ringkasan = {
-        "saldo": 14850000,
-        "total_pemasukan": 5840000,
-        "total_pengeluaran": 2300000,
-        "warga_lunas": 42,
-        "total_warga": 50,
-        "persen_lunas": 84,
-    }
-    arus_kas_bulanan = [
-        {"bulan": "Jul", "masuk": 5200000, "keluar": 2900000, "tinggi_masuk": 78, "tinggi_keluar": 44},
-        {"bulan": "Agu", "masuk": 6100000, "keluar": 4800000, "tinggi_masuk": 92, "tinggi_keluar": 72},
-        {"bulan": "Sep", "masuk": 5400000, "keluar": 2600000, "tinggi_masuk": 81, "tinggi_keluar": 39},
-        {"bulan": "Okt", "masuk": 5650000, "keluar": 3100000, "tinggi_masuk": 85, "tinggi_keluar": 47},
-        {"bulan": "Nov", "masuk": 5900000, "keluar": 2750000, "tinggi_masuk": 89, "tinggi_keluar": 41},
-        {"bulan": "Des", "masuk": 5840000, "keluar": 2300000, "tinggi_masuk": 88, "tinggi_keluar": 35},
-    ]
+    ringkasan = _get_ringkasan_kas()
+
     return render_template(
         "publik/dashboard_publik.html",
         info_rt=info_rt,
         ringkasan=ringkasan,
-        arus_kas_bulanan=arus_kas_bulanan,
+        arus_kas_bulanan=_get_arus_kas_bulanan(),
         ringkasan_iuran=_get_ringkasan_iuran(),
         transaksi_terbaru=_get_transaksi_terbaru(),
     )
