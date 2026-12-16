@@ -36,10 +36,10 @@
             </a>
 
             <div class="nav-section-label">Master Data</div>
-            <a href="#" class="nav-link {{ 'active' if ep.startswith('master.warga') }}">
+            <a href="{{ url_for('master.warga_list') }}" class="nav-link {{ 'active' if ep.startswith('master.warga') }}">
                 <span>&#128101;</span> Data Warga &amp; Akun
             </a>
-            <a href="#" class="nav-link {{ 'active' if ep.startswith('master.jenis') }}">
+            <a href="{{ url_for('master.jenis_list') }}" class="nav-link {{ 'active' if ep.startswith('master.jenis') }}">
                 <span>&#128179;</span> Jenis Iuran
             </a>
 
