@@ -336,13 +336,15 @@ def verifikasi_pembayaran(id):
 
 
 # ==================================================
-# 7. ADMIN: LIHAT BUKTI PEMBAYARAN
+# 7. LIHAT BUKTI PEMBAYARAN (admin: semua, warga: miliknya sendiri)
 # ==================================================
 
 @bp.route("/admin/pembayaran/bukti/<int:id>")
-@role_required("admin")
+@role_required("admin", "warga")
 def bukti_pembayaran(id):
     pembayaran = db.get_or_404(Pembayaran, id)
+    if current_user.role == "warga" and pembayaran.iuran.warga_id != current_user.warga_id:
+        abort(404)
     if not pembayaran.bukti:
         abort(404)
     return send_from_directory(folder_upload(), pembayaran.bukti, as_attachment=False)

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from flask import Blueprint, render_template
-from flask_login import login_required
+from flask_login import current_user, login_required
 from sqlalchemy import func, case
 
 from controllers.auth import role_required
@@ -10,6 +10,7 @@ from models import (
     TransaksiKas,
     Pengaturan,
     Iuran,
+    Pembayaran,
     Warga,
 )
 
@@ -258,74 +259,6 @@ def _get_transaksi_terbaru():
     return hasil
 
 
-def _get_info_rt():
-    """Data profil RT (sementara statis; nantinya diambil dari tabel pengaturan)."""
-    return {
-        "nama_rt": "RT 04 / RW 07",
-        "wilayah": "Kel. Sukamaju, Kec. Cibeunying",
-        "periode": "Desember 2026",
-        "tahun": 2026,
-        "terakhir_update": "10 Des 2026, 13:00 WIB",
-    }
-
-
-def _get_ringkasan_iuran():
-    """Realisasi per jenis iuran (sementara statis; nantinya agregasi dari models)."""
-    return [
-        {"nama": "Kas RT", "terkumpul": 2100000, "target": 2500000, "persen": 84},
-        {"nama": "Keamanan", "terkumpul": 1680000, "target": 2000000, "persen": 84},
-        {"nama": "Kebersihan", "terkumpul": 1260000, "target": 1500000, "persen": 84},
-        {"nama": "Dana Sosial", "terkumpul": 800000, "target": 1000000, "persen": 80},
-    ]
-
-
-def _get_transaksi_terbaru():
-    """Daftar transaksi kas terbaru (sementara statis; nantinya dari tabel transaksi)."""
-    return [
-        {
-            "tanggal": "10 Des 2026",
-            "keterangan": "Iuran Bulanan — Bpk. Ahmad Fauzi (Blok A No. 04)",
-            "kategori": "Kas RT & Iuran",
-            "jenis": "pemasukan",
-            "nominal": 140000,
-        },
-        {
-            "tanggal": "09 Des 2026",
-            "keterangan": "Honor Petugas Keamanan Malam (2 Orang)",
-            "kategori": "Keamanan",
-            "jenis": "pengeluaran",
-            "nominal": 1200000,
-        },
-        {
-            "tanggal": "08 Des 2026",
-            "keterangan": "Iuran Bulanan — Ibu Siti Rahma (Blok C No. 09)",
-            "kategori": "Kas RT & Iuran",
-            "jenis": "pemasukan",
-            "nominal": 140000,
-        },
-        {
-            "tanggal": "06 Des 2026",
-            "keterangan": "Retribusi Pengangkutan Sampah Bulanan",
-            "kategori": "Kebersihan",
-            "jenis": "pengeluaran",
-            "nominal": 750000,
-        },
-        {
-            "tanggal": "04 Des 2026",
-            "keterangan": "Santunan Warga Sakit (Blok D No. 02)",
-            "kategori": "Dana Sosial",
-            "jenis": "pengeluaran",
-            "nominal": 350000,
-        },
-        {
-            "tanggal": "02 Des 2026",
-            "keterangan": "Iuran Bulanan — Bpk. Hendra Wijaya (Blok B No. 05)",
-            "kategori": "Kas RT & Iuran",
-            "jenis": "pemasukan",
-            "nominal": 140000,
-        },
-    ]
-
 @publik_bp.route("/")
 @publik_bp.route("/publik")
 def dashboard_publik():
@@ -342,91 +275,97 @@ def dashboard_publik():
     )
 
 
+def _format_tanggal(nilai):
+    """12 Des 2026 (bulan disingkat dalam bahasa Indonesia)."""
+    return f"{nilai.day:02d} {NAMA_BULAN[nilai.month - 1][:3]} {nilai.year}"
+
+
+def _alamat(warga):
+    return f"No. {warga.no_rumah}"
+
+
 @publik_bp.route("/dashboard/warga")
 @login_required
 @role_required("warga")
 def dashboard_warga():
     info_rt = _get_info_rt()
+    warga_db = current_user.warga
     warga = {
-        "nama": "Budi Santoso",
-        "inisial": "BS",
-        "alamat": "Blok B No. 12",
+        "nama": warga_db.nama if warga_db else current_user.username,
+        "inisial": current_user.nama_tampil[:1].upper(),
+        "alamat": _alamat(warga_db) if warga_db else "-",
     }
+    warga_id = current_user.warga_id
+
+    # Tagihan yang belum lunas (semua periode) + tagihan periode berjalan
+    semua_iuran = (
+        Iuran.query.filter_by(warga_id=warga_id).order_by(Iuran.id.desc()).all()
+        if warga_id else []
+    )
+    tagihan_aktif = []
+    for iuran in semua_iuran:
+        if iuran.status == "lunas" and iuran.periode != info_rt["periode"]:
+            continue
+        sedang_menunggu = any(p.status == "menunggu" for p in iuran.pembayaran)
+        if iuran.status == "lunas":
+            status = "lunas"
+        elif sedang_menunggu:
+            status = "menunggu"
+        else:
+            status = "belum_lunas"
+        tagihan_aktif.append({
+            "id": iuran.id,
+            "jenis": iuran.jenis.nama,
+            "keterangan": f"Periode {iuran.periode}",
+            "nominal": iuran.nominal,
+            "status": status,
+        })
+
+    belum = [i for i in semua_iuran if i.status != "lunas"]
+    pembayaran_saya = (
+        Pembayaran.query.join(Iuran)
+        .filter(Iuran.warga_id == warga_id)
+        .order_by(Pembayaran.tanggal_kirim.desc())
+        .all()
+        if warga_id else []
+    )
     ringkasan = {
-        "total_belum_lunas": 70000,
-        "jumlah_belum_lunas": 2,
-        "menunggu_verifikasi": 1,
-        "total_sudah_bayar": 1540000,
+        "total_belum_lunas": sum(i.nominal for i in belum),
+        "jumlah_belum_lunas": len(belum),
+        "menunggu_verifikasi": sum(1 for p in pembayaran_saya if p.status == "menunggu"),
+        "total_sudah_bayar": sum(
+            p.jumlah for p in pembayaran_saya
+            if p.status == "diterima" and p.tanggal_kirim.year == info_rt["tahun"]
+        ),
     }
-    tagihan_aktif = [
-        {
-            "jenis": "Kas RT",
-            "keterangan": "Iuran rutin kas operasional RT",
-            "nominal": 50000,
-            "status": "lunas",
-        },
-        {
-            "jenis": "Keamanan",
-            "keterangan": "Iuran ronda & petugas keamanan",
-            "nominal": 40000,
-            "status": "belum_lunas",
-        },
-        {
-            "jenis": "Kebersihan",
-            "keterangan": "Iuran pengangkutan sampah lingkungan",
-            "nominal": 30000,
-            "status": "belum_lunas",
-        },
-        {
-            "jenis": "Dana Sosial",
-            "keterangan": "Dana santunan & kegiatan sosial warga",
-            "nominal": 20000,
-            "status": "menunggu",
-        },
-    ]
+
+    pengaturan = Pengaturan.query.first()
     rekening = {
-        "bank": "Bank BCA",
-        "nomor": "1234 5678 90",
-        "atas_nama": "Bendahara RT 04 (Rina Kartika)",
+        "bank": (pengaturan.nama_bank if pengaturan else None) or "-",
+        "nomor": (pengaturan.no_rekening if pengaturan else None) or "-",
+        "atas_nama": (pengaturan.nama_bendahara if pengaturan else None) or "-",
+        "catatan": pengaturan.catatan_pembayaran if pengaturan else "",
+    }
+
+    catatan_default = {
+        "menunggu": "Menunggu verifikasi bendahara",
+        "diterima": "Terverifikasi oleh bendahara",
     }
     riwayat_pembayaran = [
         {
-            "tanggal": "09 Des 2026",
-            "periode": "Desember 2026",
-            "jenis": "Dana Sosial",
-            "metode": "Transfer BCA",
-            "nominal": 20000,
-            "status": "menunggu",
-            "catatan": "Menunggu verifikasi bendahara",
-        },
-        {
-            "tanggal": "03 Des 2026",
-            "periode": "Desember 2026",
-            "jenis": "Kas RT",
-            "metode": "Transfer BCA",
-            "nominal": 50000,
-            "status": "diterima",
-            "catatan": "Terverifikasi oleh bendahara",
-        },
-        {
-            "tanggal": "05 Nov 2026",
-            "periode": "November 2026",
-            "jenis": "Paket Iuran Bulanan (4 Jenis)",
-            "metode": "Tunai ke Bendahara",
-            "nominal": 140000,
-            "status": "diterima",
-            "catatan": "Lunas tepat waktu",
-        },
-        {
-            "tanggal": "02 Okt 2026",
-            "periode": "Oktober 2026",
-            "jenis": "Kebersihan",
-            "metode": "Transfer BCA",
-            "nominal": 30000,
-            "status": "ditolak",
-            "catatan": "Foto bukti buram, mohon unggah ulang",
-        },
+            "id": p.id,
+            "tanggal": _format_tanggal(p.tanggal_kirim),
+            "periode": p.iuran.periode,
+            "jenis": p.iuran.jenis.nama,
+            "metode": p.metode.capitalize(),
+            "nominal": p.jumlah,
+            "status": p.status,
+            "catatan": p.alasan_tolak or catatan_default.get(p.status, "-"),
+            "ada_bukti": bool(p.bukti),
+        }
+        for p in pembayaran_saya[:5]
     ]
+
     return render_template(
         "publik/dashboard_warga.html",
         info_rt=info_rt,
@@ -437,62 +376,71 @@ def dashboard_warga():
         riwayat_pembayaran=riwayat_pembayaran,
     )
 
+
 @publik_bp.route("/dashboard/admin")
 @login_required
 @role_required("admin")
 def dashboard_admin():
     info_rt = _get_info_rt()
-    admin = {
-        "nama": "Rina Kartika",
-        "inisial": "RK",
-        "jabatan": "Bendahara RT 04",
-    }
-    ringkasan = {
-        "saldo": 14850000,
-        "pemasukan_bulan_ini": 5840000,
-        "pengeluaran_bulan_ini": 2300000,
-        "menunggu_verifikasi": 3,
-        "total_tunggakan": 1120000,
-        "jumlah_warga_menunggak": 8,
-        "total_warga": 50,
-        "warga_lunas": 42,
-    }
+    kas = _get_ringkasan_kas()
+
+    # Antrean verifikasi: data asli dari tabel pembayaran
+    menunggu = (
+        Pembayaran.query.filter_by(status="menunggu")
+        .order_by(Pembayaran.tanggal_kirim.asc())
+    )
     antrean_verifikasi = [
         {
-            "nama_warga": "Budi Santoso",
-            "alamat": "Blok B No. 12",
-            "jenis_iuran": "Dana Sosial",
-            "tanggal": "09 Des 2026",
-            "nominal": 20000,
-        },
-        {
-            "nama_warga": "Dewi Lestari",
-            "alamat": "Blok A No. 08",
-            "jenis_iuran": "Paket Iuran Bulanan",
-            "tanggal": "09 Des 2026",
-            "nominal": 140000,
-        },
-        {
-            "nama_warga": "Agus Pratama",
-            "alamat": "Blok C No. 03",
-            "jenis_iuran": "Kas RT & Keamanan",
-            "tanggal": "08 Des 2026",
-            "nominal": 90000,
-        },
+            "id": p.id,
+            "nama_warga": p.iuran.warga.nama,
+            "alamat": _alamat(p.iuran.warga),
+            "jenis_iuran": f"{p.iuran.jenis.nama} ({p.iuran.periode})",
+            "tanggal": _format_tanggal(p.tanggal_kirim),
+            "nominal": p.jumlah,
+        }
+        for p in menunggu.limit(5).all()
     ]
-    daftar_tunggakan = [
-        {"nama": "Dedi Kurniawan", "alamat": "Blok D No. 07", "bulan": "Nov - Des 2026", "nominal": 280000},
-        {"nama": "Yuni Astuti", "alamat": "Blok B No. 03", "bulan": "Des 2026", "nominal": 140000},
-        {"nama": "Eko Saputra", "alamat": "Blok C No. 11", "bulan": "Des 2026", "nominal": 140000},
-        {"nama": "Hadi Susanto", "alamat": "Blok A No. 15", "bulan": "Des 2026", "nominal": 140000},
-    ]
+
+    # Tunggakan: seluruh tagihan berstatus belum, dikelompokkan per warga
+    tunggakan = {}
+    belum = (
+        Iuran.query.join(Warga)
+        .filter(Iuran.status == "belum", Warga.status == "aktif")
+        .order_by(Iuran.id)
+        .all()
+    )
+    for iuran in belum:
+        item = tunggakan.setdefault(iuran.warga_id, {
+            "nama": iuran.warga.nama,
+            "alamat": _alamat(iuran.warga),
+            "periode": [],
+            "nominal": 0,
+        })
+        if iuran.periode not in item["periode"]:
+            item["periode"].append(iuran.periode)
+        item["nominal"] += iuran.nominal
+
+    daftar_tunggakan = sorted(tunggakan.values(), key=lambda t: t["nominal"], reverse=True)
+    for t in daftar_tunggakan:
+        t["bulan"] = ", ".join(t.pop("periode"))
+
+    ringkasan = {
+        "saldo": kas["saldo"],
+        "pemasukan_bulan_ini": kas["total_pemasukan"],
+        "pengeluaran_bulan_ini": kas["total_pengeluaran"],
+        "menunggu_verifikasi": menunggu.count(),
+        "total_tunggakan": sum(t["nominal"] for t in daftar_tunggakan),
+        "jumlah_warga_menunggak": len(daftar_tunggakan),
+        "total_warga": kas["total_warga"],
+        "warga_lunas": kas["warga_lunas"],
+    }
+
     return render_template(
         "publik/dashboard_admin.html",
         info_rt=info_rt,
-        admin=admin,
         ringkasan=ringkasan,
         antrean_verifikasi=antrean_verifikasi,
         ringkasan_iuran=_get_ringkasan_iuran(),
-        daftar_tunggakan=daftar_tunggakan,
+        daftar_tunggakan=daftar_tunggakan[:5],
         transaksi_terbaru=_get_transaksi_terbaru()[:5],
     )
