@@ -54,6 +54,9 @@ def login():
     if current_user.is_authenticated:
         return _dashboard_sesuai_peran(current_user)
 
+    error = None
+    username = ""
+
     if request.method == "POST":
         username = request.form.get("username", "").strip()
         password = request.form.get("password", "")
@@ -66,9 +69,9 @@ def login():
             tujuan = _tujuan_aman(request.args.get("next"))
             return redirect(tujuan) if tujuan else _dashboard_sesuai_peran(user)
 
-        flash("Username atau password salah.", "danger")
+        error = "Username atau password salah."
 
-    return render_template("auth/login.html")
+    return render_template("auth/login.html", error=error, username=username)
 
 
 @bp.route("/logout", methods=["POST"])

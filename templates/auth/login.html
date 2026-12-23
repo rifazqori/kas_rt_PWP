@@ -20,6 +20,20 @@
             Silakan login ke akun Kas RT Digital
         </p>
 
+        {% if error %}
+        <div class="alert alert-danger py-2 px-3 mb-3 text-start" role="alert">
+            {{ error }}
+        </div>
+        {% endif %}
+
+        {% with pesan = get_flashed_messages(with_categories=true) %}
+        {% for kategori, isi in pesan %}
+        <div class="alert alert-{{ kategori if kategori in ('success', 'danger', 'warning', 'info') else 'info' }} py-2 px-3 mb-3 text-start" role="alert">
+            {{ isi }}
+        </div>
+        {% endfor %}
+        {% endwith %}
+
         <form method="POST">
             <div>
                 <label for="username">Username</label>
@@ -28,6 +42,7 @@
                     class="form-control"
                     id="username"
                     name="username"
+                    value="{{ username or '' }}"
                     placeholder="Masukkan username"
                     required
                     autofocus
