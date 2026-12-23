@@ -80,10 +80,11 @@
                                     <td class="num" style="font-weight: 700;">Rp {{ "{:,.0f}".format(p.nominal).replace(",", ".") }}</td>
                                     <td>
                                         <div class="action-group">
-                                            <form method="POST" action="#">
+                                            <form method="POST" action="{{ url_for('pembayaran.verifikasi_terima', id=p.id) }}">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                 <button type="submit" class="btn btn-success btn-sm">Terima</button>
                                             </form>
-                                            <a href="#" class="btn btn-outline btn-sm">Tinjau</a>
+                                            <a href="{{ url_for('pembayaran.verifikasi') }}" class="btn btn-outline btn-sm">Tinjau</a>
                                         </div>
                                     </td>
                                 </tr>
@@ -104,11 +105,11 @@
                     </div>
                     <div class="card-body">
                         <div class="quick-actions">
-                            <a href="#" class="quick-action-btn">
+                            <a href="{{ url_for('master.warga_tambah') }}" class="quick-action-btn">
                                 <strong>+ Tambah Warga</strong>
                                 <span>Daftarkan KK &amp; akun warga</span>
                             </a>
-                            <a href="#" class="quick-action-btn">
+                            <a href="{{ url_for('master.jenis_list') }}" class="quick-action-btn">
                                 <strong>+ Jenis Iuran</strong>
                                 <span>Atur nominal iuran rutin</span>
                             </a>
@@ -136,7 +137,7 @@
                                     </div>
                                 </div>
                                 {% else %}
-                                <p class="text-muted" style="font-size: 0.82rem;">Belum ada tagihan periode ini. <a href="#"><strong>Buat tagihan</strong></a>.</p>
+                                <p class="text-muted" style="font-size: 0.82rem;">Belum ada tagihan periode ini. <a href="{{ url_for('pembayaran.tagihan_buat') }}"><strong>Buat tagihan</strong></a>.</p>
                                 {% endfor %}
                             </div>
                         </div>

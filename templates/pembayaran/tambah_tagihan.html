@@ -1,42 +1,65 @@
 {% extends "layout_app.html" %}
 
-{% block judul_tab %}Tambah Tagihan{% endblock %}
-{% block judul_halaman %}Buat Tagihan Warga{% endblock %}
-{% block subjudul %}Nominal otomatis mengikuti jenis iuran yang dipilih{% endblock %}
+{% block judul_tab %}Buat Tagihan{% endblock %}
+{% block judul_halaman %}Buat Tagihan{% endblock %}
+{% block subjudul %}Tagihan bulanan otomatis atau iuran insidental{% endblock %}
+{% block aksi_topbar %}<a href="{{ url_for('pembayaran.tagihan_list') }}" class="btn btn-outline btn-sm">&larr; Kembali</a>{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0" style="max-width: 560px">
-  <div class="card-body">
-    <form method="post">
-      <div class="mb-3">
-        <label for="warga_id" class="form-label">Nama warga</label>
-        <select id="warga_id" name="warga_id" class="form-select" required>
-          <option value="">-- Pilih warga --</option>
-          {% for w in warga %}
-            <option value="{{ w.id }}" {{ 'selected' if form.get('warga_id') == w.id|string }}>
-              {{ w.nama }} - Rumah {{ w.no_rumah }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="mb-3">
-        <label for="jenis_iuran_id" class="form-label">Jenis iuran</label>
-        <select id="jenis_iuran_id" name="jenis_iuran_id" class="form-select" required>
-          <option value="">-- Pilih jenis iuran --</option>
-          {% for j in jenis_iuran %}
-            <option value="{{ j.id }}" {{ 'selected' if form.get('jenis_iuran_id') == j.id|string }}>
-              {{ j.nama }} - {{ rupiah(j.nominal) }}
-            </option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="mb-3">
-        <label for="periode" class="form-label">Periode</label>
-        <input id="periode" type="text" name="periode" class="form-control" maxlength="20"
-               placeholder="Contoh: Desember 2026" value="{{ form.get('periode', '') }}" required>
-      </div>
-      <button type="submit" class="btn btn-primary">Buat Tagihan</button>
-    </form>
-  </div>
-</div>
+<section class="content-grid content-grid-equal">
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2>Tagihan Bulanan</h2>
+                <p>Satu tagihan per warga aktif untuk setiap iuran bulanan yang wajib</p>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('pembayaran.tagihan_generate_bulanan') }}" class="card-body">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="form-label" for="periode">Bulan</label>
+            <input class="form-control" type="month" id="periode" name="periode" value="{{ periode_default }}" required>
+            <p class="text-muted" style="font-size: 0.82rem; margin: 10px 0;">
+                Jenis yang ikut: {% for j in jenis_bulanan %}<strong>{{ j.nama }}</strong> ({{ j.nominal|rupiah }}){{ ', ' if not loop.last }}{% else %}belum ada{% endfor %}.
+                Tagihan yang sudah ada tidak dibuat dua kali.
+            </p>
+            <button class="btn btn-primary" type="submit">Buat tagihan bulan ini</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h2>Iuran Insidental</h2>
+                <p>Mis. perbaikan pos ronda, kegiatan 17 Agustus</p>
+            </div>
+        </div>
+        <form method="POST" action="{{ url_for('pembayaran.tagihan_tambah_insidental') }}" class="card-body">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-grid single">
+                <div>
+                    <label class="form-label" for="jenis_id">Jenis iuran</label>
+                    <select class="form-select" id="jenis_id" name="jenis_id" required>
+                        {% for j in jenis_insidental %}<option value="{{ j.id }}">{{ j.nama }} ({{ j.nominal|rupiah }})</option>{% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="periode_ins">Periode / keterangan</label>
+                    <input class="form-control" id="periode_ins" name="periode" maxlength="20" required value="{{ periode_default }}">
+                </div>
+                <div>
+                    <label class="form-label" for="nominal">Nominal (kosongkan = sesuai jenis)</label>
+                    <input class="form-control" id="nominal" name="nominal" inputmode="numeric">
+                </div>
+                <div>
+                    <label class="form-label" for="warga_id">Untuk</label>
+                    <select class="form-select" id="warga_id" name="warga_id">
+                        <option value="semua">Semua warga aktif</option>
+                        {% for w in daftar_warga %}<option value="{{ w.id }}">{{ w.nama }} (No. {{ w.no_rumah }})</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-primary" type="submit" style="margin-top: 14px;">Buat tagihan insidental</button>
+        </form>
+    </div>
+</section>
 {% endblock %}

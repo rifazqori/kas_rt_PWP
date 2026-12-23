@@ -40,6 +40,14 @@
 </section>
 
 <main class="public-container">
+    <form method="GET" class="filter-form no-print" style="margin-bottom: 16px; background: #fff; padding: 10px 14px; border-radius: 12px; box-shadow: var(--shadow-sm); width: fit-content;">
+        <label for="bulan" class="text-muted" style="font-size: 0.85rem;">Laporan bulan:</label>
+        <select name="bulan" id="bulan" class="form-select" onchange="this.form.submit()" style="max-width: 220px;">
+            {% for kode, label in daftar_bulan %}<option value="{{ kode }}" {{ 'selected' if kode == periode }}>{{ label }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-soft btn-sm" type="submit">Tampilkan</button></noscript>
+    </form>
+
     <!-- Ringkasan Kas -->
     <section class="stats-grid">
         <article class="stat-card">

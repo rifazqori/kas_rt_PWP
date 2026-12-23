@@ -1,35 +1,60 @@
 {% extends "layout_app.html" %}
 
-{% block judul_tab %}{{ judul }}{% endblock %}
-{% block judul_halaman %}{{ judul }}{% endblock %}
-{% block subjudul %}Data warga / kepala keluarga{% endblock %}
+{% block judul_tab %}{{ 'Edit' if warga else 'Tambah' }} Warga{% endblock %}
+{% block judul_halaman %}{{ 'Edit Warga' if warga else 'Tambah Warga' }}{% endblock %}
+{% block subjudul %}Data KK dan akun login warga{% endblock %}
+{% block aksi_topbar %}<a href="{{ url_for('master.warga_list') }}" class="btn btn-outline btn-sm">&larr; Kembali</a>{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0" style="max-width: 560px">
-  <div class="card-body">
-    <form method="post">
-      <div class="mb-3">
-        <label for="no_rumah" class="form-label">No. rumah</label>
-        <input id="no_rumah" name="no_rumah" class="form-control" required maxlength="20" value="{{ w.no_rumah or '' }}">
-      </div>
-      <div class="mb-3">
-        <label for="nama" class="form-label">Nama kepala keluarga</label>
-        <input id="nama" name="nama" class="form-control" required maxlength="100" value="{{ w.nama or '' }}">
-      </div>
-      <div class="mb-3">
-        <label for="no_hp" class="form-label">No. HP (opsional)</label>
-        <input id="no_hp" name="no_hp" class="form-control" maxlength="20" value="{{ w.no_hp or '' }}">
-      </div>
-      <div class="mb-3">
-        <label for="status" class="form-label">Status</label>
-        <select id="status" name="status" class="form-select">
-          <option value="aktif" {{ 'selected' if w.status != 'nonaktif' }}>Aktif</option>
-          <option value="nonaktif" {{ 'selected' if w.status == 'nonaktif' }}>Nonaktif</option>
-        </select>
-      </div>
-      <button class="btn btn-primary">Simpan</button>
-      <a class="btn btn-link" href="{{ url_for('master.warga_list') }}">Batal</a>
+<section class="card form-card">
+    <form method="POST" class="card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <div>
+                <label class="form-label" for="nama">Nama lengkap</label>
+                <input class="form-control" id="nama" name="nama" maxlength="100" required value="{{ form.nama or '' }}">
+            </div>
+            <div>
+                <label class="form-label" for="no_rumah">No. rumah</label>
+                <input class="form-control" id="no_rumah" name="no_rumah" maxlength="20" required value="{{ form.no_rumah or '' }}">
+            </div>
+            <div>
+                <label class="form-label" for="no_hp">No. HP</label>
+                <input class="form-control" id="no_hp" name="no_hp" maxlength="20" value="{{ form.no_hp or '' }}">
+            </div>
+            <div>
+                <label class="form-label" for="status">Status</label>
+                <select class="form-select" id="status" name="status">
+                    <option value="aktif" {{ 'selected' if form.status != 'nonaktif' }}>Aktif</option>
+                    <option value="nonaktif" {{ 'selected' if form.status == 'nonaktif' }}>Nonaktif (pindah / tidak ditagih)</option>
+                </select>
+            </div>
+        </div>
+
+        <h3 class="form-section">Akun login</h3>
+        <div class="form-grid">
+            <div>
+                <label class="form-label" for="username">Username</label>
+                {% if warga and warga.akun %}
+                <input class="form-control" id="username" value="{{ warga.akun.username }}" disabled>
+                {% else %}
+                <input class="form-control" id="username" name="username" maxlength="50" autocomplete="off"
+                       value="{{ form.username or '' }}" placeholder="Kosongkan jika belum perlu akun">
+                {% endif %}
+            </div>
+            <div>
+                <label class="form-label" for="password">
+                    {% if warga and warga.akun %}Reset password{% else %}Password{% endif %}
+                </label>
+                <input class="form-control" type="password" id="password" name="password" autocomplete="new-password"
+                       placeholder="{{ 'Kosongkan jika tidak diubah' if warga and warga.akun else 'Minimal 6 karakter' }}">
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Simpan</button>
+            <a href="{{ url_for('master.warga_list') }}" class="btn btn-outline">Batal</a>
+        </div>
     </form>
-  </div>
-</div>
+</section>
 {% endblock %}

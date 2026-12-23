@@ -1,0 +1,19 @@
+{# Komponen kecil yang dipakai berulang. Pakai: {% from "macros.html" import status_badge, pager %} #}
+
+{% macro status_badge(status) %}
+    {% if status in ('lunas', 'diterima', 'aktif') %}<span class="badge badge-success">{{ status|capitalize }}</span>
+    {% elif status == 'menunggu' %}<span class="badge badge-warning">Menunggu</span>
+    {% elif status == 'belum' %}<span class="badge badge-danger">Belum bayar</span>
+    {% elif status == 'ditolak' %}<span class="badge badge-danger">Ditolak</span>
+    {% else %}<span class="badge badge-neutral">{{ status|capitalize }}</span>{% endif %}
+{% endmacro %}
+
+{% macro pager(halaman, endpoint) %}
+    {% if halaman.pages > 1 %}
+    <div class="pager">
+        {% if halaman.has_prev %}<a class="btn btn-outline btn-sm" href="{{ url_for(endpoint, page=halaman.prev_num, **kwargs) }}">&larr; Sebelumnya</a>{% endif %}
+        <span class="text-muted">Halaman {{ halaman.page }} dari {{ halaman.pages }}</span>
+        {% if halaman.has_next %}<a class="btn btn-outline btn-sm" href="{{ url_for(endpoint, page=halaman.next_num, **kwargs) }}">Berikutnya &rarr;</a>{% endif %}
+    </div>
+    {% endif %}
+{% endmacro %}

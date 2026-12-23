@@ -27,11 +27,11 @@
             <a href="{{ url_for('publik.dashboard_admin') }}" class="nav-link {{ 'active' if ep == 'publik.dashboard_admin' }}">
                 <span>&#128202;</span> Dashboard
             </a>
-            <a href="{{ url_for('pembayaran.daftar_verifikasi') }}" class="nav-link {{ 'active' if ep in ('pembayaran.daftar_verifikasi', 'pembayaran.verifikasi_pembayaran') }}">
+            <a href="{{ url_for('pembayaran.verifikasi') }}" class="nav-link {{ 'active' if ep == 'pembayaran.verifikasi' }}">
                 <span>&#9989;</span> Verifikasi Bayar
                 {% if badge_menu %}<span class="nav-badge">{{ badge_menu }}</span>{% endif %}
             </a>
-            <a href="{{ url_for('pembayaran.tambah_tagihan') }}" class="nav-link {{ 'active' if ep == 'pembayaran.tambah_tagihan' }}">
+            <a href="{{ url_for('pembayaran.tagihan_list') }}" class="nav-link {{ 'active' if ep.startswith('pembayaran.tagihan') }}">
                 <span>&#128196;</span> Tagihan Iuran
             </a>
 
@@ -60,11 +60,11 @@
             <a href="{{ url_for('publik.dashboard_warga') }}" class="nav-link {{ 'active' if ep == 'publik.dashboard_warga' }}">
                 <span>&#127968;</span> Dashboard
             </a>
-            <a href="{{ url_for('pembayaran.daftar_iuran') }}" class="nav-link {{ 'active' if ep in ('pembayaran.daftar_iuran', 'pembayaran.konfirmasi_bayar') }}">
+            <a href="{{ url_for('pembayaran.iuran_saya') }}" class="nav-link {{ 'active' if ep in ('pembayaran.iuran_saya', 'pembayaran.bayar') }}">
                 <span>&#128196;</span> Tagihan Iuran
                 {% if badge_menu %}<span class="nav-badge">{{ badge_menu }}</span>{% endif %}
             </a>
-            <a href="{{ url_for('pembayaran.riwayat_pembayaran') }}" class="nav-link {{ 'active' if ep == 'pembayaran.riwayat_pembayaran' }}">
+            <a href="{{ url_for('pembayaran.riwayat') }}" class="nav-link {{ 'active' if ep == 'pembayaran.riwayat' }}">
                 <span>&#128337;</span> Riwayat Pembayaran
             </a>
 
@@ -76,6 +76,7 @@
 
             <div class="nav-section-label">Akun</div>
             <form action="{{ url_for('auth.logout') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="nav-link">
                     <span>&#128682;</span> Keluar
                 </button>

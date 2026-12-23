@@ -1,38 +1,50 @@
 {% extends "layout_app.html" %}
+{% set j = jenis %}
 
-{% block judul_tab %}{{ judul }}{% endblock %}
-{% block judul_halaman %}{{ judul }}{% endblock %}
-{% block subjudul %}Nominal baru hanya berlaku untuk tagihan berikutnya{% endblock %}
+{% block judul_tab %}{{ 'Edit' if jenis else 'Tambah' }} Jenis Iuran{% endblock %}
+{% block judul_halaman %}{{ 'Edit Jenis Iuran' if jenis else 'Tambah Jenis Iuran' }}{% endblock %}
+{% block subjudul %}Nama, nominal, dan sifat iuran{% endblock %}
+{% block aksi_topbar %}<a href="{{ url_for('master.jenis_list') }}" class="btn btn-outline btn-sm">&larr; Kembali</a>{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0" style="max-width: 560px">
-  <div class="card-body">
-    <form method="post">
-      <div class="mb-3">
-        <label for="nama" class="form-label">Nama</label>
-        <input id="nama" name="nama" class="form-control" required maxlength="100" value="{{ j.nama or '' }}">
-      </div>
-      <div class="mb-3">
-        <label for="nominal" class="form-label">Nominal (Rp)</label>
-        <input id="nominal" name="nominal" type="number" min="1" class="form-control" required value="{{ j.nominal or '' }}">
-      </div>
-      <div class="mb-3">
-        <label for="periode" class="form-label">Periode</label>
-        <select id="periode" name="periode" class="form-select">
-          {% for p in periode %}<option value="{{ p }}" {{ 'selected' if j.periode == p }}>{{ p|capitalize }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="form-check mb-2">
-        <input id="wajib" name="wajib" type="checkbox" class="form-check-input" {{ 'checked' if j.wajib }}>
-        <label for="wajib" class="form-check-label">Wajib bagi semua warga</label>
-      </div>
-      <div class="form-check mb-3">
-        <input id="aktif" name="aktif" type="checkbox" class="form-check-input" {{ 'checked' if j.aktif }}>
-        <label for="aktif" class="form-check-label">Aktif</label>
-      </div>
-      <button class="btn btn-primary">Simpan</button>
-      <a class="btn btn-link" href="{{ url_for('master.jenis_list') }}">Batal</a>
+<section class="card form-card">
+    <form method="POST" class="card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-grid">
+            <div>
+                <label class="form-label" for="nama">Nama iuran</label>
+                <input class="form-control" id="nama" name="nama" maxlength="100" required value="{{ form.nama or '' }}">
+            </div>
+            <div>
+                <label class="form-label" for="nominal">Nominal (Rp)</label>
+                <input class="form-control" id="nominal" name="nominal" inputmode="numeric" required value="{{ form.nominal or '' }}">
+            </div>
+            <div>
+                <label class="form-label" for="periode">Periode</label>
+                <select class="form-select" id="periode" name="periode">
+                    <option value="bulanan" {{ 'selected' if form.periode == 'bulanan' }}>Bulanan</option>
+                    <option value="insidental" {{ 'selected' if form.periode == 'insidental' }}>Insidental (sekali / kegiatan tertentu)</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="wajib">Sifat</label>
+                <select class="form-select" id="wajib" name="wajib">
+                    <option value="1" {{ 'selected' if form.wajib }}>Wajib</option>
+                    <option value="0" {{ 'selected' if not form.wajib }}>Sukarela</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="aktif">Status</label>
+                <select class="form-select" id="aktif" name="aktif">
+                    <option value="1" {{ 'selected' if form.aktif }}>Aktif</option>
+                    <option value="0" {{ 'selected' if not form.aktif }}>Nonaktif</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Simpan</button>
+            <a href="{{ url_for('master.jenis_list') }}" class="btn btn-outline">Batal</a>
+        </div>
     </form>
-  </div>
-</div>
+</section>
 {% endblock %}

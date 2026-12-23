@@ -1,350 +1,396 @@
+"""Tagihan iuran, konfirmasi bayar oleh warga, dan verifikasi oleh admin/bendahara."""
 import os
-import uuid
-from datetime import date, datetime
+import secrets
 
 from flask import (
-    Blueprint,
-    abort,
-    current_app,
-    flash,
-    redirect,
-    render_template,
-    request,
-    send_from_directory,
-    url_for,
+    Blueprint, abort, current_app, flash, redirect, render_template,
+    request, send_from_directory, url_for,
 )
-from flask_login import current_user
-from werkzeug.utils import secure_filename
+from flask_login import current_user, login_required
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from controllers.auth import role_required
+from controllers.keuangan import KATEGORI_TRANSAKSI
 from database import db
 from models import Iuran, JenisIuran, Pembayaran, Pengaturan, TransaksiKas, Warga
+from utils import ke_int, nama_periode, parse_periode, periode_sekarang, sekarang
 
 bp = Blueprint("pembayaran", __name__)
 
-UPLOAD_SUBFOLDER = os.path.join("uploads", "bukti_pembayaran")
-ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "pdf"}
-MAX_FILE_SIZE = 3 * 1024 * 1024  # 3 MB (selaras dengan MAX_CONTENT_LENGTH di config.py)
+PER_HALAMAN = 20
 
-# Tanda awal isi file asli, supaya file berbahaya yang hanya diganti ekstensinya ditolak.
-MAGIC_BYTES = {
+# Jenis file bukti yang diterima: ekstensi -> awalan byte file (cegah file palsu)
+TANDA_FILE = {
+    "png": (b"\x89PNG",),
     "jpg": (b"\xff\xd8\xff",),
     "jpeg": (b"\xff\xd8\xff",),
-    "png": (b"\x89PNG\r\n\x1a\n",),
-    "pdf": (b"%PDF-",),
+    "pdf": (b"%PDF",),
 }
 
 
-# ==================================================
-# FUNGSI BANTU
-# ==================================================
-
-def folder_upload():
-    folder = os.path.join(current_app.root_path, UPLOAD_SUBFOLDER)
+def _simpan_bukti(berkas):
+    """Simpan file bukti. Return (nama_file, pesan_error)."""
+    if berkas is None or not berkas.filename:
+        return None, None
+    ekstensi = berkas.filename.rsplit(".", 1)[-1].lower() if "." in berkas.filename else ""
+    if ekstensi not in TANDA_FILE:
+        return None, "Bukti harus berupa file JPG, PNG, atau PDF."
+    awal = berkas.stream.read(8)
+    berkas.stream.seek(0)
+    if not any(awal.startswith(t) for t in TANDA_FILE[ekstensi]):
+        return None, "Isi file tidak sesuai dengan jenis filenya."
+    nama = f"{secrets.token_hex(16)}.{ekstensi}"
+    folder = current_app.config["UPLOAD_FOLDER"]
     os.makedirs(folder, exist_ok=True)
-    return folder
+    berkas.save(os.path.join(folder, nama))
+    return nama, None
 
 
-def format_rupiah(nominal):
-    return "Rp {:,}".format(nominal or 0).replace(",", ".")
+def _hapus_bukti(nama):
+    if nama:
+        try:
+            os.remove(os.path.join(current_app.config["UPLOAD_FOLDER"], nama))
+        except OSError:
+            pass
 
 
-@bp.app_template_filter("rupiah")
-def _filter_rupiah(nominal):
-    return format_rupiah(nominal)
+def _kategori_kas(jenis):
+    """Samakan nama jenis iuran dengan kategori di buku kas."""
+    if jenis.nama == "Kas RT":
+        return "Iuran Kas RT"
+    return jenis.nama if jenis.nama in KATEGORI_TRANSAKSI else "Lainnya"
 
 
-@bp.app_context_processor
-def _sediakan_helper_template():
-    """Membuat `rupiah(...)` bisa dipanggil dari template mana pun."""
-    return {"rupiah": format_rupiah}
+def _catat_lunas(pembayaran, admin_id):
+    """Terima pembayaran: iuran jadi lunas + otomatis masuk buku kas (terkunci)."""
+    iuran = pembayaran.iuran
+    pembayaran.status = "diterima"
+    pembayaran.alasan_tolak = None
+    pembayaran.tanggal_verifikasi = sekarang()
+    pembayaran.diverifikasi_oleh = admin_id
+    iuran.status = "lunas"
+    db.session.add(TransaksiKas(
+        tanggal=sekarang().date(),
+        jenis="masuk",
+        kategori=_kategori_kas(iuran.jenis),
+        keterangan=(f"Iuran {iuran.jenis.nama} {nama_periode(iuran.periode)} - "
+                    f"{iuran.warga.nama} (No. {iuran.warga.no_rumah})")[:255],
+        jumlah=pembayaran.jumlah,
+        pembayaran=pembayaran,
+        dibuat_oleh=admin_id,
+    ))
 
 
-def ekstensi_file(nama_file):
-    if "." not in nama_file:
-        return None
-    ekstensi = nama_file.rsplit(".", 1)[1].lower()
-    return ekstensi if ekstensi in ALLOWED_EXTENSIONS else None
+def _pembayaran_terkunci(id):
+    """Ambil pembayaran dengan kunci baris, supaya tidak diverifikasi dua kali bersamaan."""
+    p = db.session.execute(
+        select(Pembayaran).where(Pembayaran.id == id).with_for_update()
+    ).scalar_one_or_none()
+    if p is None:
+        abort(404)
+    return p
 
 
-def isi_file_sesuai(file, ekstensi):
-    """Cek beberapa byte pertama file cocok dengan ekstensinya."""
-    kepala = file.read(8)
-    file.seek(0)
-    return any(kepala.startswith(tanda) for tanda in MAGIC_BYTES[ekstensi])
+# ================================================================ ADMIN
+@bp.route("/admin/tagihan")
+@role_required("admin")
+def tagihan_list():
+    q = request.args.get("q", "").strip()
+    periode = request.args.get("periode", "").strip()
+    status = request.args.get("status", "")
+    jenis_id = request.args.get("jenis", type=int)
+
+    query = Iuran.query.join(Warga).join(JenisIuran)
+    if q:
+        query = query.filter(Warga.nama.ilike(f"%{q}%"))
+    if periode:
+        query = query.filter(Iuran.periode == periode)
+    if status in ("belum", "menunggu", "lunas"):
+        query = query.filter(Iuran.status == status)
+    if jenis_id:
+        query = query.filter(Iuran.jenis_iuran_id == jenis_id)
+
+    halaman = query.order_by(Iuran.periode.desc(), Warga.nama, JenisIuran.nama).paginate(
+        page=request.args.get("page", 1, type=int), per_page=PER_HALAMAN, error_out=False
+    )
+    return render_template(
+        "pembayaran/tagihan_list.html", halaman=halaman, q=q, periode=periode,
+        status=status, jenis_id=jenis_id,
+        daftar_jenis=JenisIuran.query.order_by(JenisIuran.nama).all(),
+    )
 
 
-def ukuran_file(file):
-    file.seek(0, os.SEEK_END)
-    ukuran = file.tell()
-    file.seek(0)
-    return ukuran
+@bp.route("/admin/tagihan/buat")
+@role_required("admin")
+def tagihan_buat():
+    return render_template(
+        "pembayaran/tagihan_buat.html",
+        periode_default=periode_sekarang(),
+        jenis_bulanan=JenisIuran.query.filter_by(periode="bulanan", wajib=True, aktif=True).all(),
+        jenis_insidental=JenisIuran.query.filter_by(aktif=True).order_by(JenisIuran.nama).all(),
+        daftar_warga=Warga.query.filter_by(status="aktif").order_by(Warga.nama).all(),
+    )
 
 
-def validasi_bukti(file):
-    """Kembalikan (ekstensi, pesan_error). Salah satunya selalu None."""
-    if not file or file.filename == "":
-        return None, "Silakan unggah bukti pembayaran."
+def _buat_tagihan(warga_list, jenis_list, periode, nominal_khusus=None):
+    """Buat tagihan yang belum ada. Return jumlah tagihan baru."""
+    sudah = {
+        (w, j) for w, j in db.session.query(Iuran.warga_id, Iuran.jenis_iuran_id)
+        .filter(Iuran.periode == periode)
+    }
+    baru = 0
+    for w in warga_list:
+        for j in jenis_list:
+            if (w.id, j.id) in sudah:
+                continue
+            db.session.add(Iuran(warga_id=w.id, jenis_iuran_id=j.id, periode=periode,
+                                 nominal=nominal_khusus or j.nominal, status="belum"))
+            baru += 1
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return 0
+    return baru
 
-    ekstensi = ekstensi_file(file.filename)
-    if not ekstensi:
-        return None, "Format file harus JPG, JPEG, PNG, atau PDF."
 
-    if ukuran_file(file) > MAX_FILE_SIZE:
-        return None, "Ukuran bukti maksimal 3 MB."
+@bp.route("/admin/tagihan/generate-bulanan", methods=["POST"])
+@role_required("admin")
+def tagihan_generate_bulanan():
+    periode = request.form.get("periode", "").strip()
+    if not parse_periode(periode):
+        flash("Periode tidak valid. Pilih bulan dan tahun yang benar.", "danger")
+        return redirect(url_for("pembayaran.tagihan_buat"))
+    jenis = JenisIuran.query.filter_by(periode="bulanan", wajib=True, aktif=True).all()
+    warga = Warga.query.filter_by(status="aktif").all()
+    baru = _buat_tagihan(warga, jenis, periode)
+    if baru:
+        flash(f"{baru} tagihan periode {nama_periode(periode)} berhasil dibuat.", "success")
+    else:
+        flash(f"Tidak ada tagihan baru: periode {nama_periode(periode)} sudah lengkap.", "info")
+    return redirect(url_for("pembayaran.tagihan_list", periode=periode))
 
-    if not isi_file_sesuai(file, ekstensi):
-        return None, "Isi file tidak sesuai dengan formatnya."
 
-    return ekstensi, None
+@bp.route("/admin/tagihan/tambah-insidental", methods=["POST"])
+@role_required("admin")
+def tagihan_tambah_insidental():
+    jenis = db.session.get(JenisIuran, request.form.get("jenis_id", type=int) or 0)
+    periode = request.form.get("periode", "").strip()
+    nominal = ke_int(request.form.get("nominal") or (jenis.nominal if jenis else ""))
+    warga_id = request.form.get("warga_id", "semua")
+
+    if jenis is None or not jenis.aktif:
+        flash("Pilih jenis iuran yang aktif.", "danger")
+    elif not periode or len(periode) > 20:
+        flash("Periode / keterangan wajib diisi (maksimal 20 karakter).", "danger")
+    elif nominal is None or nominal <= 0 or nominal > 100_000_000:
+        flash("Nominal harus berupa angka lebih dari 0.", "danger")
+    else:
+        if warga_id == "semua":
+            warga = Warga.query.filter_by(status="aktif").all()
+        else:
+            w = db.session.get(Warga, ke_int(warga_id) or 0)
+            warga = [w] if w else []
+        if not warga:
+            flash("Warga tidak ditemukan.", "danger")
+        else:
+            baru = _buat_tagihan(warga, [jenis], periode, nominal)
+            flash(f"{baru} tagihan {jenis.nama} berhasil dibuat." if baru
+                  else "Tidak ada tagihan baru (sudah ada untuk periode tersebut).",
+                  "success" if baru else "info")
+            return redirect(url_for("pembayaran.tagihan_list", periode=periode))
+    return redirect(url_for("pembayaran.tagihan_buat"))
 
 
-# ==================================================
-# 1. WARGA: LIHAT TAGIHAN SENDIRI
-# ==================================================
+@bp.route("/admin/tagihan/<int:id>/nominal", methods=["POST"])
+@role_required("admin")
+def tagihan_ubah_nominal(id):
+    iuran = db.get_or_404(Iuran, id)
+    nominal = ke_int(request.form.get("nominal"))
+    if iuran.status != "belum" or iuran.pembayaran:
+        flash("Nominal hanya bisa diubah untuk tagihan yang belum ada pembayaran.", "warning")
+    elif nominal is None or nominal <= 0 or nominal > 100_000_000:
+        flash("Nominal harus berupa angka lebih dari 0.", "danger")
+    else:
+        iuran.nominal = nominal
+        db.session.commit()
+        flash("Nominal tagihan diperbarui.", "success")
+    return redirect(request.referrer or url_for("pembayaran.tagihan_list"))
+
+
+@bp.route("/admin/tagihan/<int:id>/hapus", methods=["POST"])
+@role_required("admin")
+def tagihan_hapus(id):
+    iuran = db.get_or_404(Iuran, id)
+    if iuran.pembayaran:
+        flash("Tagihan yang sudah punya pembayaran tidak bisa dihapus.", "warning")
+    else:
+        db.session.delete(iuran)
+        db.session.commit()
+        flash("Tagihan dihapus.", "success")
+    return redirect(request.referrer or url_for("pembayaran.tagihan_list"))
+
+
+@bp.route("/admin/tagihan/<int:id>/lunas-tunai", methods=["POST"])
+@role_required("admin")
+def tagihan_lunas_tunai(id):
+    """Warga bayar tunai langsung ke bendahara: admin langsung mencatat lunas."""
+    iuran = db.session.execute(
+        select(Iuran).where(Iuran.id == id).with_for_update()
+    ).scalar_one_or_none()
+    if iuran is None:
+        abort(404)
+    if iuran.status == "lunas":
+        flash("Tagihan ini sudah lunas.", "info")
+    elif iuran.status == "menunggu":
+        flash("Warga sudah mengirim konfirmasi. Silakan verifikasi di menu Verifikasi Bayar.", "warning")
+        return redirect(url_for("pembayaran.verifikasi"))
+    else:
+        p = Pembayaran(iuran=iuran, jumlah=iuran.nominal, metode="tunai",
+                       status="menunggu", tanggal_kirim=sekarang())
+        db.session.add(p)
+        db.session.flush()
+        _catat_lunas(p, current_user.id)
+        db.session.commit()
+        flash("Pembayaran tunai dicatat dan masuk ke buku kas.", "success")
+    return redirect(request.referrer or url_for("pembayaran.tagihan_list"))
+
+
+@bp.route("/admin/verifikasi")
+@role_required("admin")
+def verifikasi():
+    antrean = (Pembayaran.query.filter_by(status="menunggu")
+               .order_by(Pembayaran.tanggal_kirim).all())
+    terbaru = (Pembayaran.query.filter(Pembayaran.status != "menunggu")
+               .order_by(Pembayaran.tanggal_verifikasi.desc()).limit(10).all())
+    return render_template("pembayaran/verifikasi.html", antrean=antrean, terbaru=terbaru)
+
+
+@bp.route("/admin/verifikasi/<int:id>/terima", methods=["POST"])
+@role_required("admin")
+def verifikasi_terima(id):
+    p = _pembayaran_terkunci(id)
+    if p.status != "menunggu":
+        flash("Pembayaran ini sudah diproses sebelumnya.", "warning")
+    else:
+        _catat_lunas(p, current_user.id)
+        db.session.commit()
+        flash("Pembayaran diterima dan dicatat ke buku kas.", "success")
+    return redirect(url_for("pembayaran.verifikasi"))
+
+
+@bp.route("/admin/verifikasi/<int:id>/tolak", methods=["POST"])
+@role_required("admin")
+def verifikasi_tolak(id):
+    alasan = request.form.get("alasan", "").strip()
+    p = _pembayaran_terkunci(id)
+    if p.status != "menunggu":
+        flash("Pembayaran ini sudah diproses sebelumnya.", "warning")
+    elif not alasan:
+        flash("Alasan penolakan wajib diisi supaya warga tahu apa yang harus diperbaiki.", "danger")
+    else:
+        p.status = "ditolak"
+        p.alasan_tolak = alasan[:500]
+        p.tanggal_verifikasi = sekarang()
+        p.diverifikasi_oleh = current_user.id
+        p.iuran.status = "belum"
+        db.session.commit()
+        flash("Pembayaran ditolak. Warga bisa mengirim ulang.", "success")
+    return redirect(url_for("pembayaran.verifikasi"))
+
+
+# ================================================================ WARGA
+def _warga_saya():
+    if not current_user.warga_id:
+        abort(403)
+    return current_user.warga
+
 
 @bp.route("/warga/iuran")
 @role_required("warga")
-def daftar_iuran():
-    daftar = (
-        Iuran.query.filter_by(warga_id=current_user.warga_id)
-        .order_by(Iuran.id.desc())
-        .all()
+def iuran_saya():
+    warga = _warga_saya()
+    status = request.args.get("status", "")
+    query = Iuran.query.filter_by(warga_id=warga.id)
+    if status in ("belum", "menunggu", "lunas"):
+        query = query.filter_by(status=status)
+    halaman = query.join(JenisIuran).order_by(Iuran.periode.desc(), JenisIuran.nama).paginate(
+        page=request.args.get("page", 1, type=int), per_page=PER_HALAMAN, error_out=False
     )
-    return render_template("pembayaran/tagihan_saya.html", daftar=daftar)
+    return render_template("pembayaran/iuran_saya.html", halaman=halaman, status=status)
 
-
-# ==================================================
-# 2. WARGA: KONFIRMASI PEMBAYARAN
-# ==================================================
 
 @bp.route("/warga/iuran/<int:id>/bayar", methods=["GET", "POST"])
 @role_required("warga")
-def konfirmasi_bayar(id):
-    iuran = Iuran.query.filter_by(id=id, warga_id=current_user.warga_id).first_or_404()
+def bayar(id):
+    warga = _warga_saya()
+    iuran = db.get_or_404(Iuran, id)
+    if iuran.warga_id != warga.id:
+        abort(403)
+    if iuran.status != "belum":
+        flash("Tagihan ini tidak perlu dibayar lagi (sudah lunas atau sedang diverifikasi).", "info")
+        return redirect(url_for("pembayaran.iuran_saya"))
 
-    if iuran.status == "lunas":
-        flash("Tagihan ini sudah lunas.", "warning")
-        return redirect(url_for("pembayaran.daftar_iuran"))
-
-    if Pembayaran.query.filter_by(iuran_id=iuran.id, status="menunggu").first():
-        flash("Pembayaran sedang menunggu verifikasi bendahara.", "warning")
-        return redirect(url_for("pembayaran.daftar_iuran"))
+    pengaturan = Pengaturan.query.first()
 
     if request.method == "POST":
-        metode = request.form.get("metode", "transfer")
+        metode = request.form.get("metode", "")
         if metode not in ("transfer", "tunai"):
-            flash("Metode pembayaran tidak valid.", "danger")
-            return redirect(request.url)
+            flash("Pilih metode pembayaran.", "danger")
+            return redirect(url_for("pembayaran.bayar", id=id))
 
-        file = request.files.get("bukti")
-        ekstensi, error = validasi_bukti(file)
+        nama_file, error = _simpan_bukti(request.files.get("bukti"))
+        if not error and metode == "transfer" and not nama_file:
+            error = "Untuk transfer, bukti pembayaran wajib diunggah."
         if error:
             flash(error, "danger")
-            return redirect(request.url)
+            return redirect(url_for("pembayaran.bayar", id=id))
 
-        nama_file = f"{uuid.uuid4().hex}.{ekstensi}"
-        lokasi = os.path.join(folder_upload(), nama_file)
-
-        try:
-            file.save(lokasi)
-            db.session.add(
-                Pembayaran(
-                    iuran_id=iuran.id,
-                    jumlah=iuran.nominal,
-                    metode=metode,
-                    bukti=nama_file,
-                    status="menunggu",
-                )
-            )
-            db.session.commit()
-        except Exception:
+        # kunci baris tagihan supaya klik ganda tidak membuat dua pembayaran
+        terkunci = db.session.execute(
+            select(Iuran).where(Iuran.id == id).with_for_update()
+        ).scalar_one()
+        if terkunci.status != "belum":
+            _hapus_bukti(nama_file)
             db.session.rollback()
-            if os.path.exists(lokasi):
-                os.remove(lokasi)
-            current_app.logger.exception("Gagal menyimpan konfirmasi pembayaran")
-            flash("Terjadi kesalahan saat menyimpan pembayaran.", "danger")
-            return redirect(request.url)
+            flash("Tagihan ini sudah dikirim sebelumnya.", "info")
+            return redirect(url_for("pembayaran.iuran_saya"))
 
-        flash("Konfirmasi pembayaran berhasil dikirim. Silakan tunggu verifikasi bendahara.", "success")
-        return redirect(url_for("pembayaran.riwayat_pembayaran"))
-
-    return render_template(
-        "pembayaran/konfirmasi_bayar.html",
-        iuran=iuran,
-        pengaturan=Pengaturan.query.first(),
-    )
-
-
-# ==================================================
-# 3. WARGA: RIWAYAT PEMBAYARAN
-# ==================================================
-
-@bp.route("/warga/pembayaran")
-@role_required("warga")
-def riwayat_pembayaran():
-    riwayat = (
-        Pembayaran.query.join(Iuran)
-        .filter(Iuran.warga_id == current_user.warga_id)
-        .order_by(Pembayaran.tanggal_kirim.desc())
-        .all()
-    )
-    return render_template("pembayaran/riwayat.html", riwayat=riwayat)
-
-
-# ==================================================
-# 4. ADMIN: BUAT TAGIHAN
-# ==================================================
-
-@bp.route("/admin/iuran/tambah", methods=["GET", "POST"])
-@role_required("admin")
-def tambah_tagihan():
-    warga = Warga.query.filter_by(status="aktif").order_by(Warga.nama).all()
-    jenis_iuran = JenisIuran.query.filter_by(aktif=True).order_by(JenisIuran.nama).all()
-
-    if request.method == "POST":
-        warga_id = request.form.get("warga_id", type=int)
-        jenis_id = request.form.get("jenis_iuran_id", type=int)
-        periode = request.form.get("periode", "").strip()
-
-        warga_data = db.session.get(Warga, warga_id) if warga_id else None
-        jenis = db.session.get(JenisIuran, jenis_id) if jenis_id else None
-
-        if not warga_data or warga_data.status != "aktif":
-            error = "Warga tidak ditemukan atau tidak aktif."
-        elif not jenis or not jenis.aktif:
-            error = "Jenis iuran tidak ditemukan atau tidak aktif."
-        elif not periode or len(periode) > 20:
-            error = "Periode tagihan tidak valid (maksimal 20 karakter)."
-        elif Iuran.query.filter_by(
-            warga_id=warga_id, jenis_iuran_id=jenis_id, periode=periode
-        ).first():
-            error = "Tagihan untuk warga, jenis iuran, dan periode tersebut sudah ada."
-        else:
-            error = None
-
-        if error:
-            flash(error, "danger")
-        else:
-            try:
-                db.session.add(
-                    Iuran(
-                        warga_id=warga_id,
-                        jenis_iuran_id=jenis_id,
-                        periode=periode,
-                        nominal=jenis.nominal,
-                        status="belum",
-                    )
-                )
-                db.session.commit()
-                flash("Tagihan berhasil dibuat.", "success")
-                return redirect(url_for("pembayaran.tambah_tagihan"))
-            except Exception:
-                db.session.rollback()
-                current_app.logger.exception("Gagal membuat tagihan")
-                flash("Gagal menyimpan tagihan.", "danger")
-
-    return render_template(
-        "pembayaran/tambah_tagihan.html",
-        warga=warga,
-        jenis_iuran=jenis_iuran,
-        form=request.form,
-    )
-
-
-# ==================================================
-# 5. ADMIN: DAFTAR PEMBAYARAN MENUNGGU
-# ==================================================
-
-@bp.route("/admin/pembayaran")
-@role_required("admin")
-def daftar_verifikasi():
-    daftar = (
-        Pembayaran.query.filter_by(status="menunggu")
-        .order_by(Pembayaran.tanggal_kirim.asc())
-        .all()
-    )
-    return render_template("pembayaran/verifikasi.html", daftar=daftar)
-
-
-# ==================================================
-# 6. ADMIN: VERIFIKASI PEMBAYARAN
-# ==================================================
-
-@bp.route("/admin/pembayaran/<int:id>/verifikasi", methods=["POST"])
-@role_required("admin")
-def verifikasi_pembayaran(id):
-    pembayaran = db.get_or_404(Pembayaran, id)
-    kembali = redirect(url_for("pembayaran.daftar_verifikasi"))
-
-    if pembayaran.status != "menunggu":
-        flash("Pembayaran ini sudah diverifikasi.", "warning")
-        return kembali
-
-    keputusan = request.form.get("keputusan")
-    if keputusan not in ("diterima", "ditolak"):
-        flash("Keputusan verifikasi tidak valid.", "danger")
-        return kembali
-
-    iuran = pembayaran.iuran
-
-    try:
-        if keputusan == "diterima":
-            if iuran.status == "lunas":
-                flash("Tagihan sudah lunas.", "warning")
-                return kembali
-
-            pembayaran.status = "diterima"
-            iuran.status = "lunas"
-
-            # Otomatis tercatat sebagai pemasukan di buku kas
-            db.session.add(
-                TransaksiKas(
-                    tanggal=date.today(),
-                    jenis="masuk",
-                    kategori=iuran.jenis.nama[:50],
-                    keterangan=(
-                        f"Pembayaran {iuran.jenis.nama} - {iuran.warga.nama} - {iuran.periode}"
-                    )[:255],
-                    jumlah=pembayaran.jumlah,
-                    pembayaran_id=pembayaran.id,
-                    dibuat_oleh=current_user.id,
-                )
-            )
-        else:
-            pembayaran.status = "ditolak"
-            pembayaran.alasan_tolak = (
-                request.form.get("alasan_tolak", "").strip() or "Bukti pembayaran tidak sesuai."
-            )
-            iuran.status = "belum"
-
-        pembayaran.tanggal_verifikasi = datetime.now()
-        pembayaran.diverifikasi_oleh = current_user.id
+        db.session.add(Pembayaran(
+            iuran=terkunci, jumlah=terkunci.nominal, metode=metode, bukti=nama_file,
+            status="menunggu", tanggal_kirim=sekarang(),
+        ))
+        terkunci.status = "menunggu"
         db.session.commit()
+        flash("Konfirmasi pembayaran terkirim. Tunggu verifikasi bendahara.", "success")
+        return redirect(url_for("pembayaran.riwayat"))
 
-        if keputusan == "diterima":
-            flash("Pembayaran diterima dan pemasukan sudah dicatat ke kas RT.", "success")
-        else:
-            flash("Pembayaran ditolak. Warga dapat mengirim konfirmasi ulang.", "warning")
-
-    except Exception:
-        db.session.rollback()
-        current_app.logger.exception("Gagal memverifikasi pembayaran")
-        flash("Terjadi kesalahan saat verifikasi pembayaran.", "danger")
-
-    return kembali
+    return render_template("pembayaran/bayar.html", iuran=iuran, pengaturan=pengaturan)
 
 
-# ==================================================
-# 7. LIHAT BUKTI PEMBAYARAN (admin: semua, warga: miliknya sendiri)
-# ==================================================
+@bp.route("/warga/riwayat")
+@role_required("warga")
+def riwayat():
+    warga = _warga_saya()
+    halaman = (Pembayaran.query.join(Iuran).filter(Iuran.warga_id == warga.id)
+               .order_by(Pembayaran.tanggal_kirim.desc())
+               .paginate(page=request.args.get("page", 1, type=int),
+                         per_page=PER_HALAMAN, error_out=False))
+    return render_template("pembayaran/riwayat.html", halaman=halaman)
 
-@bp.route("/admin/pembayaran/bukti/<int:id>")
-@role_required("admin", "warga")
-def bukti_pembayaran(id):
-    pembayaran = db.get_or_404(Pembayaran, id)
-    if current_user.role == "warga" and pembayaran.iuran.warga_id != current_user.warga_id:
+
+# ============================================================ BUKTI BAYAR
+@bp.route("/bukti/<int:id>")
+@login_required
+def bukti(id):
+    """Bukti hanya boleh dilihat admin dan warga pemilik pembayaran."""
+    p = db.get_or_404(Pembayaran, id)
+    if current_user.role != "admin" and p.iuran.warga_id != current_user.warga_id:
+        abort(403)
+    if not p.bukti:
         abort(404)
-    if not pembayaran.bukti:
-        abort(404)
-    return send_from_directory(folder_upload(), pembayaran.bukti, as_attachment=False)
+    respons = send_from_directory(current_app.config["UPLOAD_FOLDER"], p.bukti)
+    respons.headers["X-Content-Type-Options"] = "nosniff"
+    respons.headers["Cache-Control"] = "private, no-store"
+    return respons

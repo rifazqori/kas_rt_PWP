@@ -4,7 +4,7 @@
 {% block judul_halaman %}Dashboard Warga{% endblock %}
 {% block subjudul %}Selamat datang, {{ warga.nama }} ({{ warga.alamat }}){% endblock %}
 {% block aksi_topbar %}
-<a href="#" class="btn btn-primary btn-sm">Konfirmasi Pembayaran</a>
+<a href="{{ url_for('pembayaran.iuran_saya') }}" class="btn btn-primary btn-sm">Konfirmasi Pembayaran</a>
 {% endblock %}
 
 {% block content %}
@@ -46,7 +46,7 @@
                             <h2>Tagihan Iuran Aktif</h2>
                             <p>Tagihan {{ info_rt.periode }} dan yang belum lunas</p>
                         </div>
-                        <a href="#" class="btn btn-outline btn-sm">Semua Tagihan</a>
+                        <a href="{{ url_for('pembayaran.iuran_saya') }}" class="btn btn-outline btn-sm">Semua Tagihan</a>
                     </div>
                     <div class="table-wrap">
                         <table class="data-table">
@@ -79,7 +79,7 @@
                                     </td>
                                     <td>
                                         {% if item.status == 'belum_lunas' %}
-                                        <a class="btn btn-primary btn-sm" href="#">Bayar / Upload Bukti</a>
+                                        <a class="btn btn-primary btn-sm" href="{{ url_for('pembayaran.bayar', id=item.id) }}">Bayar / Upload Bukti</a>
                                         {% elif item.status == 'menunggu' %}
                                         <span class="text-muted" style="font-size: 0.8rem;">Bukti terkirim</span>
                                         {% else %}
@@ -167,7 +167,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-muted">{{ r.catatan }}</td>
-                                <td>{% if r.ada_bukti %}<a class="btn btn-soft btn-sm" href="#" target="_blank" rel="noopener">Lihat</a>{% else %}-{% endif %}</td>
+                                <td>{% if r.ada_bukti %}<a class="btn btn-soft btn-sm" href="{{ url_for('pembayaran.bukti', id=r.id) }}" target="_blank" rel="noopener">Lihat</a>{% else %}-{% endif %}</td>
                             </tr>
                             {% else %}
                             <tr><td colspan="8" class="empty-row">Belum ada pembayaran.</td></tr>
@@ -175,7 +175,7 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="card-body"><a href="#" class="btn btn-outline btn-sm">Lihat semua riwayat</a></div>
+                <div class="card-body"><a href="{{ url_for('pembayaran.riwayat') }}" class="btn btn-outline btn-sm">Lihat semua riwayat</a></div>
             </section>
         
 {% endblock %}

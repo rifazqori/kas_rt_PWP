@@ -1,251 +1,261 @@
+"""Master data: warga + akun login warga, dan jenis iuran."""
 import re
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy.exc import IntegrityError
 
 from controllers.auth import role_required
 from database import db
 from models import JenisIuran, User, Warga
+from utils import ke_int
 
-bp = Blueprint("master", __name__, url_prefix="/master")
+bp = Blueprint("master", __name__)
 
-PERIODE = ("bulanan", "insidental")
+PER_HALAMAN = 20
 
-def angka(teks):
-    try :
-        return int(teks)
-    except (TypeError, ValueError):
-        return 0
 
-def baca_form_warga() :
-    f = request.form
+# ---------------------------------------------------------------- WARGA
+def _baca_form_warga():
+    """Ambil & validasi isian form warga. Return (data, pesan_error)."""
     data = {
-        "nama" : f.get("nama", "").strip(),
-        "no_rumah" : f.get("no_rumah", "").strip(),
-        "no_hp" : f.get("no_hp", "").strip() or None,
-        "status" : f.get("status", "aktif"),  
-    }
-    if not data["nama"] or not data["no_rumah"]:
-        return data, "Nama dan nomor rumah wajib diisi"
-    if len(data["nama"]) > 100 or len(data["no_rumah"]) > 20:
-        return data, "Nama max 100 karakter, no rumah max 20 karakter"
-    if data["no_hp"] and not re.fullmatch(r"[0-9+\- ]{6,20}", data["no_hp"]):
-        return data, "Nomor HP hanya boleh angka (6-20 karakter)."
-    if data["status"] not in ("aktif", "nonaktif"):
-        return data, "Status tidak valid."
-    return data, None
-
-
-@bp.route("/warga")
-@role_required("admin")
-def warga_list():
-    rows = Warga.query.order_by(Warga.no_rumah, Warga.nama).all()
-    return render_template("master/warga.html", rows=rows)
-
-
-@bp.route("/warga/tambah", methods=["GET", "POST"])
-@role_required("admin")
-def warga_tambah():
-    if request.method == "POST":
-        data, error = baca_form_warga()
-        if error:
-            flash(error, "danger")
-            return render_template("master/warga_form.html", w=data, judul="Tambah warga")
-        db.session.add(Warga(**data))
-        db.session.commit()
-        flash("Warga ditambahkan.", "success")
-        return redirect(url_for("master.warga_list"))
-    return render_template("master/warga_form.html", w={"status": "aktif"}, judul="Tambah warga")
-
-
-@bp.route("/warga/<int:id>/ubah", methods=["GET", "POST"])
-@role_required("admin")
-def warga_ubah(id):
-    warga = db.get_or_404(Warga, id)
-    if request.method == "POST":
-        data, error = baca_form_warga()
-        if error:
-            flash(error, "danger")
-            return render_template("master/warga_form.html", w=data, judul="Ubah warga")
-        for kolom, nilai in data.items():
-            setattr(warga, kolom, nilai)
-        db.session.commit()
-        flash("Perubahan disimpan.", "success")
-        return redirect(url_for("master.warga_list"))
-    return render_template("master/warga_form.html", w=warga, judul="Ubah warga")
-
-
-@bp.post("/warga/<int:id>/status")
-@role_required("admin")
-def warga_status(id):
-    warga = db.get_or_404(Warga, id)
-    warga.status = "nonaktif" if warga.status == "aktif" else "aktif"
-    db.session.commit()
-    flash(f"{warga.nama} sekarang {warga.status}.", "success")
-    return redirect(url_for("master.warga_list"))
-
-
-@bp.post("/warga/<int:id>/hapus")
-@role_required("admin")
-def warga_hapus(id):
-    warga = db.get_or_404(Warga, id)
-    akun = warga.akun
-    if akun is not None and akun.role != "warga":
-        flash("Warga ini terhubung ke akun non-warga, tidak bisa dihapus.", "danger")
-        return redirect(url_for("master.warga_list"))
-    try:
-        if akun is not None:
-            db.session.delete(akun)
-        db.session.delete(warga)
-        db.session.commit()
-        flash("Warga dihapus.", "success")
-    except IntegrityError:
-        db.session.rollback()
-        flash("Warga ini punya riwayat tagihan. Nonaktifkan saja, jangan dihapus.", "warning")
-    return redirect(url_for("master.warga_list"))
-
-
-@bp.route("/warga/<int:id>/akun", methods=["GET", "POST"])
-@role_required("admin")
-def warga_akun(id):
-    """Satu halaman untuk buat akun (jika belum ada) atau ubah username / reset password (jika sudah ada)."""
-    warga = db.get_or_404(Warga, id)
-    akun = warga.akun
-    if akun is not None and akun.role != "warga":
-        flash("Akun ini bukan akun warga, tidak bisa diubah di sini.", "danger")
-        return redirect(url_for("master.warga_list"))
-
-    if request.method == "POST":
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
-        error = None
-        if not re.fullmatch(r"[A-Za-z0-9_.]{3,50}", username):
-            error = "Username 3-50 karakter: huruf, angka, titik, atau garis bawah."
-        elif (akun is None or password) and len(password) < 8:
-            error = "Password minimal 8 karakter."
-        if error:
-            flash(error, "danger")
-            return render_template("master/akun_form.html", warga=warga, akun=akun, username=username)
-
-        if akun is None:
-            akun = User(username=username, role="warga", warga=warga)
-            db.session.add(akun)
-        else:
-            akun.username = username
-        if password:
-            akun.set_password(password)
-        try:
-            db.session.commit()
-            flash("Akun disimpan.", "success")
-            return redirect(url_for("master.warga_list"))
-        except IntegrityError:
-            db.session.rollback()
-            flash("Username sudah dipakai orang lain.", "danger")
-            return render_template("master/akun_form.html", warga=warga, akun=None if akun.id is None else akun, username=username)
-
-    return render_template("master/akun_form.html", warga=warga, akun=akun, username=akun.username if akun else "")
-
-
-@bp.post("/warga/<int:id>/akun/hapus")
-@role_required("admin")
-def warga_akun_hapus(id):
-    warga = db.get_or_404(Warga, id)
-    akun = warga.akun
-    if akun is None or akun.role != "warga":
-        flash("Warga ini tidak punya akun warga.", "warning")
-    else:
-        try:
-            db.session.delete(akun)
-            db.session.commit()
-            flash("Akun dihapus.", "success")
-        except IntegrityError:
-            db.session.rollback()
-            flash("Akun ini sudah tercatat di riwayat dan tidak bisa dihapus.", "warning")
-    return redirect(url_for("master.warga_list"))
-
-
-def baca_form_jenis():
-    f = request.form
-    data = {
-        "nama": f.get("nama", "").strip(),
-        "nominal": angka(f.get("nominal")),
-        "periode": f.get("periode", "bulanan"),
-        "wajib": f.get("wajib") == "on",
-        "aktif": f.get("aktif") == "on",
+        "nama": request.form.get("nama", "").strip(),
+        "no_rumah": request.form.get("no_rumah", "").strip(),
+        "no_hp": request.form.get("no_hp", "").strip(),
+        "status": request.form.get("status", "aktif"),
+        "username": request.form.get("username", "").strip(),
+        "password": request.form.get("password", ""),
     }
     if not data["nama"] or len(data["nama"]) > 100:
         return data, "Nama wajib diisi (maksimal 100 karakter)."
-    if data["nominal"] <= 0:
-        return data, "Nominal harus lebih dari 0."
-    if data["periode"] not in PERIODE:
-        return data, "Periode tidak valid."
+    if not data["no_rumah"] or len(data["no_rumah"]) > 20:
+        return data, "Nomor rumah wajib diisi (maksimal 20 karakter)."
+    if data["no_hp"] and not re.fullmatch(r"\+?[0-9 \-]{6,20}", data["no_hp"]):
+        return data, "Nomor HP hanya boleh berisi angka (6-20 digit)."
+    if data["status"] not in ("aktif", "nonaktif"):
+        return data, "Status warga tidak valid."
+    if data["username"]:
+        if not re.fullmatch(r"[A-Za-z0-9_.]{3,50}", data["username"]):
+            return data, "Username 3-50 karakter: huruf, angka, titik, atau garis bawah."
+    if data["password"] and len(data["password"]) < 6:
+        return data, "Password minimal 6 karakter."
     return data, None
 
-@bp.route("/jenis")
+
+def _username_dipakai(username, kecuali_user_id=None):
+    q = User.query.filter(db.func.lower(User.username) == username.lower())
+    if kecuali_user_id:
+        q = q.filter(User.id != kecuali_user_id)
+    return q.first() is not None
+
+
+@bp.route("/admin/warga")
+@role_required("admin")
+def warga_list():
+    q = request.args.get("q", "").strip()
+    status = request.args.get("status", "")
+    query = Warga.query
+    if q:
+        like = f"%{q}%"
+        query = query.filter(db.or_(Warga.nama.ilike(like), Warga.no_rumah.ilike(like)))
+    if status in ("aktif", "nonaktif"):
+        query = query.filter_by(status=status)
+    halaman = query.order_by(Warga.nama).paginate(
+        page=request.args.get("page", 1, type=int), per_page=PER_HALAMAN, error_out=False
+    )
+    return render_template("master/warga_list.html", halaman=halaman, q=q, status=status)
+
+
+@bp.route("/admin/warga/tambah", methods=["GET", "POST"])
+@role_required("admin")
+def warga_tambah():
+    if request.method == "POST":
+        data, error = _baca_form_warga()
+        if not error and data["username"] and not data["password"]:
+            error = "Password wajib diisi jika username akun diisi."
+        if not error and data["username"] and _username_dipakai(data["username"]):
+            error = "Username sudah dipakai warga lain."
+        if error:
+            flash(error, "danger")
+            return render_template("master/warga_form.html", warga=None, form=data), 400
+
+        warga = Warga(nama=data["nama"], no_rumah=data["no_rumah"],
+                      no_hp=data["no_hp"] or None, status=data["status"])
+        db.session.add(warga)
+        if data["username"]:
+            akun = User(username=data["username"], role="warga", warga=warga)
+            akun.set_password(data["password"])
+            db.session.add(akun)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Gagal menyimpan: username sudah dipakai.", "danger")
+            return render_template("master/warga_form.html", warga=None, form=data), 400
+        flash("Warga berhasil ditambahkan.", "success")
+        return redirect(url_for("master.warga_list"))
+
+    return render_template("master/warga_form.html", warga=None, form={"status": "aktif"})
+
+
+@bp.route("/admin/warga/<int:id>/edit", methods=["GET", "POST"])
+@role_required("admin")
+def warga_edit(id):
+    warga = db.get_or_404(Warga, id)
+
+    if request.method == "POST":
+        data, error = _baca_form_warga()
+        akun = warga.akun
+        if not error:
+            if akun:
+                # username akun yang sudah ada tidak diubah lewat form ini
+                data["username"] = akun.username
+            elif data["username"] and not data["password"]:
+                error = "Password wajib diisi untuk membuat akun baru."
+            if not error and data["username"] and _username_dipakai(
+                data["username"], akun.id if akun else None
+            ):
+                error = "Username sudah dipakai warga lain."
+        if error:
+            flash(error, "danger")
+            return render_template("master/warga_form.html", warga=warga, form=data), 400
+
+        warga.nama = data["nama"]
+        warga.no_rumah = data["no_rumah"]
+        warga.no_hp = data["no_hp"] or None
+        warga.status = data["status"]
+        if akun and data["password"]:
+            akun.set_password(data["password"])
+        elif not akun and data["username"]:
+            baru = User(username=data["username"], role="warga", warga=warga)
+            baru.set_password(data["password"])
+            db.session.add(baru)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Gagal menyimpan: username sudah dipakai.", "danger")
+            return render_template("master/warga_form.html", warga=warga, form=data), 400
+        flash("Data warga berhasil diperbarui.", "success")
+        return redirect(url_for("master.warga_list"))
+
+    form = {
+        "nama": warga.nama, "no_rumah": warga.no_rumah, "no_hp": warga.no_hp or "",
+        "status": warga.status, "username": warga.akun.username if warga.akun else "",
+    }
+    return render_template("master/warga_form.html", warga=warga, form=form)
+
+
+@bp.route("/admin/warga/<int:id>/hapus", methods=["POST"])
+@role_required("admin")
+def warga_hapus(id):
+    warga = db.get_or_404(Warga, id)
+    if warga.iuran:
+        flash("Warga ini punya riwayat iuran, jadi tidak bisa dihapus. "
+              "Ubah statusnya menjadi nonaktif.", "warning")
+        return redirect(url_for("master.warga_list"))
+    if warga.akun:
+        db.session.delete(warga.akun)
+    db.session.delete(warga)
+    db.session.commit()
+    flash("Warga berhasil dihapus.", "success")
+    return redirect(url_for("master.warga_list"))
+
+
+# --------------------------------------------------------- JENIS IURAN
+def _baca_form_jenis():
+    data = {
+        "nama": request.form.get("nama", "").strip(),
+        "nominal": request.form.get("nominal", "").strip(),
+        "periode": request.form.get("periode", ""),
+        "wajib": request.form.get("wajib") == "1",
+        "aktif": request.form.get("aktif") == "1",
+    }
+    nominal = ke_int(data["nominal"])
+    if not data["nama"] or len(data["nama"]) > 100:
+        return data, "Nama iuran wajib diisi (maksimal 100 karakter)."
+    if nominal is None or nominal <= 0 or nominal > 100_000_000:
+        return data, "Nominal harus berupa angka lebih dari 0."
+    if data["periode"] not in ("bulanan", "insidental"):
+        return data, "Periode iuran tidak valid."
+    data["nominal"] = nominal
+    return data, None
+
+
+def _nama_jenis_dipakai(nama, kecuali_id=None):
+    q = JenisIuran.query.filter(db.func.lower(JenisIuran.nama) == nama.lower())
+    if kecuali_id:
+        q = q.filter(JenisIuran.id != kecuali_id)
+    return q.first() is not None
+
+
+@bp.route("/admin/jenis-iuran")
 @role_required("admin")
 def jenis_list():
-    rows = JenisIuran.query.order_by(JenisIuran.nama).all()
-    return render_template("master/jenis.html", rows=rows)
+    daftar = JenisIuran.query.order_by(JenisIuran.aktif.desc(), JenisIuran.nama).all()
+    return render_template("master/jenis_list.html", daftar=daftar)
 
-@bp.route("/jenis/tambah", methods=["GET", "POST"])
+
+@bp.route("/admin/jenis-iuran/tambah", methods=["GET", "POST"])
 @role_required("admin")
 def jenis_tambah():
     if request.method == "POST":
-        data, error = baca_form_jenis()
-        if not error:
-            db.session.add(JenisIuran(**data))
-            try:
-                db.session.commit()
-                flash("Jenis iuran ditambahkan.", "success")
-                return redirect(url_for("master.jenis_list"))
-            except IntegrityError:
-                db.session.rollback()
-                error = "Nama jenis iuran itu sudah ada."
-        flash(error, "danger")
-        return render_template("master/jenis_form.html", j=data, judul="Tambah jenis iuran", periode=PERIODE)
-    return render_template("master/jenis_form.html", j={"wajib": True, "aktif": True, "periode": "bulanan"},
-                           judul="Tambah jenis iuran", periode=PERIODE)
+        data, error = _baca_form_jenis()
+        if not error and _nama_jenis_dipakai(data["nama"]):
+            error = "Nama jenis iuran sudah ada."
+        if error:
+            flash(error, "danger")
+            return render_template("master/jenis_form.html", jenis=None, form=data), 400
+        db.session.add(JenisIuran(**data))
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Nama jenis iuran sudah ada.", "danger")
+            return render_template("master/jenis_form.html", jenis=None, form=data), 400
+        flash("Jenis iuran berhasil ditambahkan.", "success")
+        return redirect(url_for("master.jenis_list"))
+
+    return render_template("master/jenis_form.html", jenis=None,
+                           form={"periode": "bulanan", "wajib": True, "aktif": True})
 
 
-@bp.route("/jenis/<int:id>/ubah", methods=["GET", "POST"])
+@bp.route("/admin/jenis-iuran/<int:id>/edit", methods=["GET", "POST"])
 @role_required("admin")
-def jenis_ubah(id):
+def jenis_edit(id):
     jenis = db.get_or_404(JenisIuran, id)
+
     if request.method == "POST":
-        data, error = baca_form_jenis()
-        if not error:
-            for kolom, nilai in data.items():
-                setattr(jenis, kolom, nilai)
-            try:
-                db.session.commit()
-                flash("Perubahan disimpan. Nominal baru berlaku untuk tagihan berikutnya.", "success")
-                return redirect(url_for("master.jenis_list"))
-            except IntegrityError:
-                db.session.rollback()
-                error = "Nama jenis iuran itu sudah ada."
-        flash(error, "danger")
-        return render_template("master/jenis_form.html", j=data, judul="Ubah jenis iuran", periode=PERIODE)
-    return render_template("master/jenis_form.html", j=jenis, judul="Ubah jenis iuran", periode=PERIODE)
+        data, error = _baca_form_jenis()
+        if not error and _nama_jenis_dipakai(data["nama"], jenis.id):
+            error = "Nama jenis iuran sudah ada."
+        if error:
+            flash(error, "danger")
+            return render_template("master/jenis_form.html", jenis=jenis, form=data), 400
+        for kolom, nilai in data.items():
+            setattr(jenis, kolom, nilai)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Nama jenis iuran sudah ada.", "danger")
+            return render_template("master/jenis_form.html", jenis=jenis, form=data), 400
+        flash("Jenis iuran berhasil diperbarui. Tagihan lama tidak ikut berubah.", "success")
+        return redirect(url_for("master.jenis_list"))
+
+    form = {"nama": jenis.nama, "nominal": jenis.nominal, "periode": jenis.periode,
+            "wajib": jenis.wajib, "aktif": jenis.aktif}
+    return render_template("master/jenis_form.html", jenis=jenis, form=form)
 
 
-@bp.post("/jenis/<int:id>/aktif")
-@role_required("admin")
-def jenis_aktif(id):
-    jenis = db.get_or_404(JenisIuran, id)
-    jenis.aktif = not jenis.aktif
-    db.session.commit()
-    flash(f"{jenis.nama} {'diaktifkan' if jenis.aktif else 'dinonaktifkan'}.", "success")
-    return redirect(url_for("master.jenis_list"))
-
-
-@bp.post("/jenis/<int:id>/hapus")
+@bp.route("/admin/jenis-iuran/<int:id>/hapus", methods=["POST"])
 @role_required("admin")
 def jenis_hapus(id):
     jenis = db.get_or_404(JenisIuran, id)
-    try:
-        db.session.delete(jenis)
-        db.session.commit()
-        flash("Jenis iuran dihapus.", "success")
-    except IntegrityError:
-        db.session.rollback()
-        flash("Jenis iuran ini sudah dipakai tagihan. Nonaktifkan saja.", "warning")
+    if jenis.iuran:
+        flash("Jenis iuran ini sudah dipakai tagihan, jadi tidak bisa dihapus. "
+              "Nonaktifkan saja lewat Edit.", "warning")
+        return redirect(url_for("master.jenis_list"))
+    db.session.delete(jenis)
+    db.session.commit()
+    flash("Jenis iuran berhasil dihapus.", "success")
     return redirect(url_for("master.jenis_list"))

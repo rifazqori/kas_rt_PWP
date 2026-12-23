@@ -1,48 +1,75 @@
 {% extends "layout_app.html" %}
+{% from "macros.html" import status_badge %}
 
-{% block judul_tab %}Verifikasi Pembayaran{% endblock %}
+{% block judul_tab %}Verifikasi Bayar{% endblock %}
 {% block judul_halaman %}Verifikasi Pembayaran{% endblock %}
-{% block subjudul %}Pembayaran warga yang menunggu keputusan bendahara{% endblock %}
+{% block subjudul %}Cek bukti, lalu terima atau tolak{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0">
-  <div class="card-body">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Nama Warga</th><th>Jenis Iuran</th><th>Periode</th><th>Nominal</th>
-            <th>Tanggal</th><th>Bukti</th><th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for p in daftar %}
-          <tr>
-            <td>{{ p.iuran.warga.nama }}</td>
-            <td>{{ p.iuran.jenis.nama }}</td>
-            <td>{{ p.iuran.periode }}</td>
-            <td>{{ rupiah(p.jumlah) }}</td>
-            <td class="text-nowrap">{{ p.tanggal_kirim.strftime('%d-%m-%Y') }}</td>
-            <td>
-              {% if p.bukti %}
-                <a href="{{ url_for('pembayaran.bukti_pembayaran', id=p.id) }}" target="_blank" rel="noopener">Lihat bukti</a>
-              {% else %}-{% endif %}
-            </td>
-            <td style="min-width: 260px">
-              <form method="post" action="{{ url_for('pembayaran.verifikasi_pembayaran', id=p.id) }}">
-                <input type="text" name="alasan_tolak" class="form-control form-control-sm mb-2"
-                       placeholder="Alasan (diisi jika ditolak)" maxlength="255">
-                <button name="keputusan" value="diterima" class="btn btn-sm btn-success">Terima</button>
-                <button name="keputusan" value="ditolak" class="btn btn-sm btn-outline-danger">Tolak</button>
-              </form>
-            </td>
-          </tr>
-        {% else %}
-          <tr><td colspan="7" class="text-center text-muted py-4">Tidak ada pembayaran yang menunggu verifikasi.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>Menunggu Verifikasi</h2>
+            <p>Pembayaran yang diterima otomatis tercatat di buku kas</p>
+        </div>
+        <span class="badge badge-warning">{{ antrean|length }} Menunggu</span>
     </div>
-  </div>
-</div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Warga</th><th>Iuran</th><th>Dikirim</th><th>Metode</th><th class="num">Nominal</th><th>Bukti</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+                {% for p in antrean %}
+                <tr>
+                    <td><strong>{{ p.iuran.warga.nama }}</strong><div class="text-muted" style="font-size: 0.76rem;">No. {{ p.iuran.warga.no_rumah }}</div></td>
+                    <td>{{ p.iuran.jenis.nama }}<div class="text-muted" style="font-size: 0.76rem;">{{ p.iuran.periode|periode }}</div></td>
+                    <td>{{ p.tanggal_kirim|tgl }}</td>
+                    <td>{{ p.metode|capitalize }}</td>
+                    <td class="num" style="font-weight: 700;">{{ p.jumlah|rupiah }}</td>
+                    <td>{% if p.bukti %}<a class="btn btn-soft btn-sm" href="{{ url_for('pembayaran.bukti', id=p.id) }}" target="_blank" rel="noopener">Lihat</a>{% else %}<span class="text-muted">-</span>{% endif %}</td>
+                    <td>
+                        <div class="action-group">
+                            <form method="POST" action="{{ url_for('pembayaran.verifikasi_terima', id=p.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-success btn-sm" type="submit">Terima</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('pembayaran.verifikasi_tolak', id=p.id) }}" class="inline-edit">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input class="form-control" name="alasan" placeholder="Alasan menolak" maxlength="500" required>
+                                <button class="btn btn-danger btn-sm" type="submit">Tolak</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-row">Tidak ada pembayaran yang menunggu. &#127881;</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card">
+    <div class="card-header"><div><h2>Terakhir Diproses</h2><p>10 pembayaran terbaru yang sudah diverifikasi</p></div></div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Warga</th><th>Iuran</th><th>Diproses</th><th class="num">Nominal</th><th>Status</th><th>Catatan</th></tr></thead>
+            <tbody>
+                {% for p in terbaru %}
+                <tr>
+                    <td>{{ p.iuran.warga.nama }}</td>
+                    <td>{{ p.iuran.jenis.nama }} ({{ p.iuran.periode|periode }})</td>
+                    <td>{{ p.tanggal_verifikasi|tgl if p.tanggal_verifikasi else '-' }}</td>
+                    <td class="num">{{ p.jumlah|rupiah }}</td>
+                    <td>{{ status_badge(p.status) }}</td>
+                    <td class="text-muted">{{ p.alasan_tolak or '' }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-row">Belum ada riwayat verifikasi.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
 {% endblock %}

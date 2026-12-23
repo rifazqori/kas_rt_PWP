@@ -1,38 +1,32 @@
 {% extends "layout_app.html" %}
-{% from "pembayaran/_macros.html" import badge_status %}
+{% from "macros.html" import status_badge, pager %}
 
 {% block judul_tab %}Riwayat Pembayaran{% endblock %}
 {% block judul_halaman %}Riwayat Pembayaran{% endblock %}
-{% block subjudul %}Semua konfirmasi pembayaran yang pernah kamu kirim{% endblock %}
+{% block subjudul %}Status konfirmasi: menunggu, diterima, atau ditolak{% endblock %}
 
 {% block content %}
-<div class="card shadow-sm border-0">
-  <div class="card-body">
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>Tanggal</th><th>Jenis Iuran</th><th>Periode</th><th>Nominal</th>
-            <th>Metode</th><th>Status</th><th>Catatan</th>
-          </tr>
-        </thead>
-        <tbody>
-        {% for p in riwayat %}
-          <tr>
-            <td class="text-nowrap">{{ p.tanggal_kirim.strftime('%d-%m-%Y %H:%M') }}</td>
-            <td>{{ p.iuran.jenis.nama }}</td>
-            <td>{{ p.iuran.periode }}</td>
-            <td>{{ rupiah(p.jumlah) }}</td>
-            <td>{{ p.metode|capitalize }}</td>
-            <td>{{ badge_status(p.status) }}</td>
-            <td>{{ p.alasan_tolak or '-' }}</td>
-          </tr>
-        {% else %}
-          <tr><td colspan="7" class="text-center text-muted py-4">Belum ada riwayat pembayaran.</td></tr>
-        {% endfor %}
-        </tbody>
-      </table>
+<section class="card">
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Dikirim</th><th>Iuran</th><th>Metode</th><th class="num">Nominal</th><th>Status</th><th>Catatan</th><th>Bukti</th></tr></thead>
+            <tbody>
+                {% for p in halaman.items %}
+                <tr>
+                    <td>{{ p.tanggal_kirim|tgl }}</td>
+                    <td><strong>{{ p.iuran.jenis.nama }}</strong><div class="text-muted" style="font-size: 0.76rem;">{{ p.iuran.periode|periode }}</div></td>
+                    <td>{{ p.metode|capitalize }}</td>
+                    <td class="num" style="font-weight: 700;">{{ p.jumlah|rupiah }}</td>
+                    <td>{{ status_badge(p.status) }}</td>
+                    <td class="text-muted">{{ p.alasan_tolak or ('Terverifikasi' if p.status == 'diterima' else 'Menunggu verifikasi') }}</td>
+                    <td>{% if p.bukti %}<a class="btn btn-soft btn-sm" href="{{ url_for('pembayaran.bukti', id=p.id) }}" target="_blank" rel="noopener">Lihat</a>{% else %}-{% endif %}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="empty-row">Belum ada pembayaran.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-  </div>
-</div>
+    {{ pager(halaman, 'pembayaran.riwayat') }}
+</section>
 {% endblock %}

@@ -1,0 +1,49 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Jenis Iuran{% endblock %}
+{% block judul_halaman %}Jenis Iuran{% endblock %}
+{% block subjudul %}Atur jenis dan nominal iuran RT{% endblock %}
+{% block aksi_topbar %}
+<a href="{{ url_for('master.jenis_tambah') }}" class="btn btn-primary btn-sm">+ Jenis Iuran</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>Daftar Jenis Iuran</h2>
+            <p>Perubahan nominal hanya berlaku untuk tagihan yang dibuat setelahnya</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Nama</th><th class="num">Nominal</th><th>Periode</th><th>Sifat</th><th>Status</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+                {% for j in daftar %}
+                <tr>
+                    <td><strong>{{ j.nama }}</strong></td>
+                    <td class="num" style="font-weight: 700;">{{ j.nominal|rupiah }}</td>
+                    <td>{{ j.periode|capitalize }}</td>
+                    <td>{{ 'Wajib' if j.wajib else 'Sukarela' }}</td>
+                    <td>{% if j.aktif %}<span class="badge badge-success">Aktif</span>{% else %}<span class="badge badge-neutral">Nonaktif</span>{% endif %}</td>
+                    <td>
+                        <div class="action-group">
+                            <a href="{{ url_for('master.jenis_edit', id=j.id) }}" class="btn btn-outline btn-sm">Edit</a>
+                            <form method="POST" action="{{ url_for('master.jenis_hapus', id=j.id) }}"
+                                  onsubmit="return confirm('Hapus jenis iuran {{ j.nama|e }}?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-row">Belum ada jenis iuran.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

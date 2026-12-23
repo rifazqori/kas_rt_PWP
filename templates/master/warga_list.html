@@ -1,0 +1,60 @@
+{% extends "layout_app.html" %}
+{% from "macros.html" import status_badge, pager %}
+
+{% block judul_tab %}Data Warga{% endblock %}
+{% block judul_halaman %}Data Warga &amp; Akun{% endblock %}
+{% block subjudul %}Kelola data KK dan akun login warga{% endblock %}
+{% block aksi_topbar %}
+<a href="{{ url_for('master.warga_tambah') }}" class="btn btn-primary btn-sm">+ Tambah Warga</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>Daftar Warga</h2>
+            <p>{{ halaman.total }} warga ditemukan</p>
+        </div>
+        <form method="GET" class="filter-form">
+            <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Cari nama / no. rumah">
+            <select name="status" class="form-select">
+                <option value="">Semua status</option>
+                <option value="aktif" {{ 'selected' if status == 'aktif' }}>Aktif</option>
+                <option value="nonaktif" {{ 'selected' if status == 'nonaktif' }}>Nonaktif</option>
+            </select>
+            <button class="btn btn-soft btn-sm" type="submit">Cari</button>
+        </form>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Nama</th><th>No. Rumah</th><th>No. HP</th><th>Akun</th><th>Status</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+                {% for w in halaman.items %}
+                <tr>
+                    <td><strong>{{ w.nama }}</strong></td>
+                    <td>{{ w.no_rumah }}</td>
+                    <td>{{ w.no_hp or '-' }}</td>
+                    <td>{% if w.akun %}{{ w.akun.username }}{% else %}<span class="text-muted">belum ada</span>{% endif %}</td>
+                    <td>{{ status_badge(w.status) }}</td>
+                    <td>
+                        <div class="action-group">
+                            <a href="{{ url_for('master.warga_edit', id=w.id) }}" class="btn btn-outline btn-sm">Edit</a>
+                            <form method="POST" action="{{ url_for('master.warga_hapus', id=w.id) }}"
+                                  onsubmit="return confirm('Hapus warga {{ w.nama|e }}?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-row">Belum ada data warga.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ pager(halaman, 'master.warga_list', q=q, status=status) }}
+</section>
+{% endblock %}

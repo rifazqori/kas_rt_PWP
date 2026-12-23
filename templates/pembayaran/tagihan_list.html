@@ -1,0 +1,81 @@
+{% extends "layout_app.html" %}
+{% from "macros.html" import status_badge, pager %}
+
+{% block judul_tab %}Tagihan Iuran{% endblock %}
+{% block judul_halaman %}Tagihan Iuran{% endblock %}
+{% block subjudul %}Semua tagihan warga dan statusnya{% endblock %}
+{% block aksi_topbar %}
+<a href="{{ url_for('pembayaran.tagihan_buat') }}" class="btn btn-primary btn-sm">+ Buat Tagihan</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+    <div class="card-header">
+        <div>
+            <h2>Daftar Tagihan</h2>
+            <p>{{ halaman.total }} tagihan ditemukan</p>
+        </div>
+        <form method="GET" class="filter-form">
+            <input type="text" name="q" value="{{ q }}" class="form-control" placeholder="Nama warga">
+            <input type="text" name="periode" value="{{ periode }}" class="form-control" placeholder="Periode, mis. 2026-12" style="max-width: 170px;">
+            <select name="jenis" class="form-select">
+                <option value="">Semua jenis</option>
+                {% for j in daftar_jenis %}<option value="{{ j.id }}" {{ 'selected' if jenis_id == j.id }}>{{ j.nama }}</option>{% endfor %}
+            </select>
+            <select name="status" class="form-select">
+                <option value="">Semua status</option>
+                <option value="belum" {{ 'selected' if status == 'belum' }}>Belum bayar</option>
+                <option value="menunggu" {{ 'selected' if status == 'menunggu' }}>Menunggu</option>
+                <option value="lunas" {{ 'selected' if status == 'lunas' }}>Lunas</option>
+            </select>
+            <button class="btn btn-soft btn-sm" type="submit">Filter</button>
+        </form>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr><th>Warga</th><th>Jenis</th><th>Periode</th><th class="num">Nominal</th><th>Status</th><th>Aksi</th></tr>
+            </thead>
+            <tbody>
+                {% for i in halaman.items %}
+                <tr>
+                    <td><strong>{{ i.warga.nama }}</strong><div class="text-muted" style="font-size: 0.76rem;">No. {{ i.warga.no_rumah }}</div></td>
+                    <td>{{ i.jenis.nama }}</td>
+                    <td>{{ i.periode|periode }}</td>
+                    <td class="num" style="font-weight: 700;">{{ i.nominal|rupiah }}</td>
+                    <td>{{ status_badge(i.status) }}</td>
+                    <td>
+                        <div class="action-group">
+                            {% if i.status == 'belum' %}
+                            <form method="POST" action="{{ url_for('pembayaran.tagihan_lunas_tunai', id=i.id) }}"
+                                  onsubmit="return confirm('Catat pembayaran tunai {{ i.warga.nama|e }}?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-success btn-sm" type="submit">Lunas tunai</button>
+                            </form>
+                            {% endif %}
+                            {% if i.status == 'belum' and not i.pembayaran %}
+                            <form method="POST" action="{{ url_for('pembayaran.tagihan_ubah_nominal', id=i.id) }}" class="inline-edit">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input class="form-control" name="nominal" inputmode="numeric" value="{{ i.nominal }}" aria-label="Nominal">
+                                <button class="btn btn-outline btn-sm" type="submit">Ubah</button>
+                            </form>
+                            {% endif %}
+                            {% if not i.pembayaran %}
+                            <form method="POST" action="{{ url_for('pembayaran.tagihan_hapus', id=i.id) }}"
+                                  onsubmit="return confirm('Hapus tagihan ini?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="empty-row">Belum ada tagihan. Klik <strong>+ Buat Tagihan</strong> untuk membuat tagihan bulanan.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {{ pager(halaman, 'pembayaran.tagihan_list', q=q, periode=periode, status=status, jenis=jenis_id) }}
+</section>
+{% endblock %}
