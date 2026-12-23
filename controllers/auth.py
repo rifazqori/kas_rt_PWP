@@ -78,7 +78,6 @@ def login():
 @login_required
 def logout():
     logout_user()
-    flash("Kamu sudah keluar.", "info")
     return redirect(url_for("publik.dashboard_publik"))
 
 
