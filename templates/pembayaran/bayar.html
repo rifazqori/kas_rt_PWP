@@ -1,0 +1,58 @@
+{% extends "layout_app.html" %}
+
+{% block judul_tab %}Konfirmasi Pembayaran{% endblock %}
+{% block judul_halaman %}Konfirmasi Pembayaran{% endblock %}
+{% block subjudul %}{{ iuran.jenis.nama }} &middot; {{ iuran.periode|periode }}{% endblock %}
+{% block aksi_topbar %}<a href="{{ url_for('pembayaran.iuran_saya') }}" class="btn btn-outline btn-sm">&larr; Kembali</a>{% endblock %}
+
+{% block content %}
+<section class="content-grid">
+    <div class="card">
+        <div class="card-header"><div><h2>Kirim Bukti Pembayaran</h2><p>Bayar dulu ke bendahara, baru konfirmasi di sini</p></div></div>
+        <form method="POST" enctype="multipart/form-data" class="card-body">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="bank-box" style="margin-bottom: 16px;">
+                <div class="bank-name">{{ iuran.jenis.nama }} &middot; {{ iuran.periode|periode }}</div>
+                <div class="bank-number">{{ iuran.nominal|rupiah }}</div>
+            </div>
+            <div class="form-grid single">
+                <div>
+                    <label class="form-label" for="metode">Metode pembayaran</label>
+                    <select class="form-select" id="metode" name="metode" required>
+                        <option value="transfer">Transfer ke rekening bendahara</option>
+                        <option value="tunai">Tunai ke bendahara</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="bukti">Bukti pembayaran (JPG / PNG / PDF, maks. 3 MB)</label>
+                    <input class="form-control" type="file" id="bukti" name="bukti" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf">
+                    <div class="text-muted" style="font-size: 0.78rem; margin-top: 4px;">Wajib untuk transfer. Untuk tunai boleh dikosongkan.</div>
+                </div>
+            </div>
+            <div class="form-actions">
+                <button class="btn btn-primary" type="submit">Kirim Konfirmasi</button>
+                <a class="btn btn-outline" href="{{ url_for('pembayaran.iuran_saya') }}">Batal</a>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><div><h2>Rekening Bendahara</h2></div></div>
+        <div class="card-body">
+            <div class="bank-box">
+                <div class="bank-name">{{ pengaturan.nama_bank or '-' if pengaturan else '-' }}</div>
+                <div class="bank-number">{{ pengaturan.no_rekening or '-' if pengaturan else '-' }}</div>
+                <div class="bank-owner">a.n. {{ pengaturan.nama_bendahara or '-' if pengaturan else '-' }}</div>
+                {% if pengaturan and pengaturan.no_rekening %}
+                <div style="margin-top: 12px;">
+                    <button id="copyRekeningBtn" type="button" class="btn btn-soft btn-sm" data-rekening="{{ pengaturan.no_rekening }}">Salin Nomor Rekening</button>
+                </div>
+                {% endif %}
+            </div>
+            {% if pengaturan and pengaturan.catatan_pembayaran %}
+            <p style="margin-top: 14px; font-size: 0.83rem; color: var(--text-secondary);">{{ pengaturan.catatan_pembayaran }}</p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}
